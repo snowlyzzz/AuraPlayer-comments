@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import btm.m.auraplayer.AuraApplication
@@ -116,7 +117,7 @@ fun CutoutRingSettingsPage(padding: PaddingValues) {
         item("cutout_ring_master_toggle") {
             SeamlessCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26.dp,
+                cornerRadius = 22.5.dp,
                 insideMargin = PaddingValues(0.dp),
             ) {
                 SwitchPreference(
@@ -429,6 +430,8 @@ fun CutoutRingSettingsPage(padding: PaddingValues) {
             "cutout_ring_overlay_perm_message",
             "在应用外显示挖孔光环需要「显示在其他应用的上层」权限。光环不会拦截点击或输入，仅用于在状态栏挖孔周围绘制指示图形。",
         ),
+        titleTextAlign = TextAlign.Start,
+        summaryTextAlign = TextAlign.Start,
         onDismissRequest = { showOverlayPermissionDialog = false },
     ) {
         Row(

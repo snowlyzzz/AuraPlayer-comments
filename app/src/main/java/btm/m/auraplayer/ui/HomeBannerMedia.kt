@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -438,11 +437,7 @@ internal fun HomeBannerPageBackground(
             Box(modifier.background(theme.surfaceColor))
         }
         HomeBackgroundStyle.COLOR_BLUR -> {
-            // Keep the wallpaper's blur independent of the scrolling content and its backdrop reads.
-            val wallpaperLayer = if (usesMochiGlass()) {
-                Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            } else Modifier
-            Box(modifier.then(wallpaperLayer).clipToBounds().background(theme.surfaceColor)) {
+            Box(modifier.clipToBounds().background(theme.surfaceColor)) {
                 if (bannerUri.isNotBlank() && LocalAdvancedMaterialEnabled.current) {
                     val blurRequest = remember(bannerUri, context) {
                         ImageRequest.Builder(context)
