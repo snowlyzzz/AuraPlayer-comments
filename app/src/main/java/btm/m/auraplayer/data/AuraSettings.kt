@@ -581,12 +581,27 @@ class LibraryHistory(context: Context) {
         val array = JSONArray(prefs.getString("playlists", "[]"))
         List(array.length()) { i -> array.getJSONObject(i).let { o ->
             val ids = o.getJSONArray("songs")
-            LocalPlaylist(o.getString("id"), o.getString("name"), List(ids.length()) { ids.getString(it) })
+            val tracksArray = o.optJSONArray("tracks")
+            val tracks = if (tracksArray == null) emptyList() else List(tracksArray.length()) { j ->
+                tracksArray.getJSONObject(j).let { s ->
+                    Song(s.optLong("id"), s.optString("title"), s.optString("artist"), s.optString("album"),
+                        albumId = s.optLong("albumId"), artistId = s.optLong("artistId"), duration = s.optLong("duration"),
+                        uri = s.optString("uri"), artwork = s.optString("artwork"), cloud = s.optBoolean("cloud"),
+                        provider = s.optString("provider"), vip = s.optBoolean("vip"))
+                }
+            }
+            LocalPlaylist(o.getString("id"), o.getString("name"), List(ids.length()) { ids.getString(it) }, tracks)
         } }
     }.getOrDefault(emptyList())
     fun savePlaylists(playlists: List<LocalPlaylist>) {
         val data = JSONArray()
-        playlists.forEach { data.put(JSONObject().put("id", it.id).put("name", it.name).put("songs", JSONArray(it.songKeys))) }
+        playlists.forEach { playlist ->
+            val tracks = JSONArray()
+            playlist.tracks.forEach { s -> tracks.put(JSONObject().put("id", s.id).put("title", s.title).put("artist", s.artist)
+                .put("album", s.album).put("albumId", s.albumId).put("artistId", s.artistId).put("duration", s.duration)
+                .put("uri", s.uri).put("artwork", s.artwork).put("cloud", s.cloud).put("provider", s.provider).put("vip", s.vip)) }
+            data.put(JSONObject().put("id", playlist.id).put("name", playlist.name).put("songs", JSONArray(playlist.songKeys)).put("tracks", tracks))
+        }
         prefs.edit().putString("playlists", data.toString()).apply()
         revision++
     }
