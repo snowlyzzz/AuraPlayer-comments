@@ -11,17 +11,15 @@ val localProps = Properties().apply {
     if (file.isFile) file.inputStream().use(::load)
 }
 
-fun signingValue(key: String, vararg envKeys: String): String? =
-    providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }
-        ?: envKeys.firstNotNullOfOrNull { envKey ->
-            System.getenv(envKey)?.takeIf { it.isNotBlank() }
-        }
+fun signingValue(key: String, envKey: String): String? =
+    providers.gradleProperty(key).orNull
         ?: localProps.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
 
-val releaseStoreFile = signingValue("releaseStoreFile", "KEYSTORE_FILE", "RELEASE_STORE_FILE")
-val releaseStorePassword = signingValue("releaseStorePassword", "KEYSTORE_PASSWORD", "RELEASE_STORE_PASSWORD")
-val releaseKeyAlias = signingValue("releaseKeyAlias", "KEY_ALIAS", "RELEASE_KEY_ALIAS")
-val releaseKeyPassword = signingValue("releaseKeyPassword", "KEY_PASSWORD", "RELEASE_KEY_PASSWORD")
+val releaseStoreFile = signingValue("releaseStoreFile", "RELEASE_STORE_FILE")
+val releaseStorePassword = signingValue("releaseStorePassword", "RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("releaseKeyAlias", "RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("releaseKeyPassword", "RELEASE_KEY_PASSWORD")
 val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseStorePassword.isNullOrEmpty() &&
     !releaseKeyAlias.isNullOrBlank() &&
@@ -30,9 +28,7 @@ val buildDate = LocalDate.now().toString().replace('-', '.')
 
 android {
     namespace = "btm.m.auraplayer"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    compileSdk = 37
     localProps.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { dir ->
         val srcProps = file("$dir/source.properties")
         if (srcProps.isFile) {
@@ -44,8 +40,8 @@ android {
         applicationId = "btm.m.auraplayer"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1020039
-        versionName = "1.0.2"
+        versionCode = 1010039
+        versionName = "1.0.1"
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -95,34 +91,22 @@ android {
     }
 }
 dependencies {
-    implementation("io.github.proify.lyricon:provider:0.1.85")
     implementation("com.github.Adonai:jaudiotagger:2.3.15")
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.work:work-runtime-ktx:2.11.0")
     implementation("com.mocharealm.accompanist:lyrics-core:0.4.7")
-    implementation("com.materialkolor:material-color-utilities:6.1.0")
+    implementation("com.materialkolor:material-color-utilities:5.0.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
-    val miuixVersion = "0.9.5-rc03"
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-material-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
     implementation("io.github.kyant0:backdrop:2.0.0")
-    implementation("com.github.HaoZai000.SoftGlass:softglass:0.1.7")
-    val mochiVersion = "0.3.0"
-    implementation("io.github.feice11:mochi-compose:$mochiVersion") {
-        exclude(group = "io.github.kyant0", module = "backdrop")
-    }
-    implementation("io.github.feice11:mochi-icons:$mochiVersion") {
-        exclude(group = "io.github.kyant0", module = "backdrop")
-    }
     implementation("io.github.kyant0:shapes:1.2.0")
     implementation("io.github.itoseo:coui:0.0.1-alpha9")
-    implementation("org.jetbrains.compose.ui:ui:1.13.0-rc01")
-    implementation("org.jetbrains.compose.foundation:foundation:1.13.0-rc01")
-    implementation("org.jetbrains.compose.animation:animation:1.13.0-rc01")
+    implementation("org.jetbrains.compose.ui:ui:1.11.0")
+    implementation("org.jetbrains.compose.foundation:foundation:1.11.0")
+    implementation("org.jetbrains.compose.animation:animation:1.11.0")
     implementation("androidx.activity:activity-compose:1.12.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
@@ -130,7 +114,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-session:1.9.0")
     implementation("androidx.media3:media3-datasource-okhttp:1.9.0")
-    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
