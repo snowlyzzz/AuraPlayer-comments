@@ -27,10 +27,9 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import btm.m.auraplayer.ui.monetCorePalettes
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.hct.Hct
-import com.materialkolor.palettes.CorePalettes
+import com.materialkolor.palettes.CorePalette
 import com.materialkolor.quantize.QuantizerCelebi
 import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.score.Score
@@ -65,7 +64,6 @@ internal fun findCachedArtworkMemoryEntry(
     var bestAlbum: CachedArtworkMemoryEntry? = null
     var bestAlbumArea = -1
     for (key in cache.keys) {
-        if (key.isPlayerHdrCover()) continue
         val keyUri = key.key
         val exact = keyUri == artwork
         val albumMatch = !exact && targetAlbumArt != null &&
@@ -185,79 +183,10 @@ internal fun rememberPlayerArtworkColorSeed(artwork: String, useOklab: Boolean):
     return seed
 }
 
-/**
- * Resolves a seed color from [artwork] for app-wide dynamic theming without flashing to a
- * fallback color between track switches. Keeps the previously resolved seed until the next
- * cover finishes decoding, and falls back to [fallbackSeed] when no artwork is available.
- */
 @Composable
-internal fun rememberSmoothArtworkColorSeed(
-    artwork: String,
-    useOklab: Boolean,
-    fallbackSeed: Int,
-): Int {
-    val context = LocalContext.current
-    var seed by remember {
-        mutableIntStateOf(
-            if (artwork.isBlank()) {
-                fallbackSeed
-            } else {
-                cachedInitialArtworkSeed(artwork, useOklab) ?: fallbackSeed
-            },
-        )
-    }
-    LaunchedEffect(artwork, useOklab, fallbackSeed) {
-        if (artwork.isBlank()) {
-            seed = fallbackSeed
-            return@LaunchedEffect
-        }
-        val primaryCache = if (useOklab) oklabArtworkSeedCache else artworkSeedCache
-        synchronized(primaryCache) { primaryCache[artwork] }?.let {
-            seed = it
-            return@LaunchedEffect
-        }
-        val imageLoader = SingletonImageLoader.get(context)
-        val cachedSoftware = findCachedArtworkMemoryEntry(
-            imageLoader = imageLoader,
-            artwork = artwork,
-            requireSoftwareBitmap = true,
-        )
-        val computed = withContext(Dispatchers.IO) {
-            val bitmap = if (cachedSoftware != null && cachedSoftware.exactUriMatch) {
-                runCatching { cachedSoftware.image.toBitmap() }.getOrNull()
-            } else {
-                runCatching {
-                    (imageLoader.execute(
-                        ImageRequest.Builder(context)
-                            .data(artwork)
-                            .size(128)
-                            .allowHardware(false)
-                            .build(),
-                    ) as? SuccessResult)?.image?.toBitmap()
-                }.getOrNull()
-            }
-            if (bitmap == null) {
-                null
-            } else if (useOklab) {
-                btm.m.auraplayer.ui.OklabThemeEngine.extractOklabSeed(bitmap, fallbackSeed)
-            } else {
-                coverMonetSeed(bitmap)
-            }
-        }
-        if (computed != null) {
-            recordArtworkSeed(artwork, computed, useOklab)
-            seed = computed
-        } else {
-            seed = fallbackSeed
-        }
-    }
-    return seed
-}
-
-@Composable
-internal fun rememberPlayerMonetPalette(artwork: String): CorePalettes {
+internal fun rememberPlayerMonetPalette(artwork: String): CorePalette {
     val seed = rememberPlayerArtworkSeed(artwork)
-    return remember(seed) { monetCorePalettes(seed) }
+    return remember(seed) { CorePalette.of(seed) }
 }
 
 @Immutable
@@ -474,7 +403,7 @@ private class AmbientAuroraShaderRenderer {
 
 @Composable
 internal fun PlayerAmbientBackground(
-    palette: CorePalettes,
+    palette: CorePalette,
     modifier: Modifier = Modifier,
     animate: Boolean = true,
     visible: Boolean = true,
@@ -482,10 +411,10 @@ internal fun PlayerAmbientBackground(
     oklabAmbient: btm.m.auraplayer.ui.OklabPlayerAmbientPalette? = null,
 ) {
     val colorSpec: FiniteAnimationSpec<Color> = if (visible) tween(1000) else snap()
-    val targetPrimary = oklabAmbient?.orbPrimary ?: Color(palette.primary.tone(if (isDark) 70 else 84))
-    val targetSecondary = oklabAmbient?.orbSecondary ?: Color(palette.secondary.tone(if (isDark) 70 else 86))
-    val targetTertiary = oklabAmbient?.orbTertiary ?: Color(palette.tertiary.tone(if (isDark) 70 else 84))
-    val targetBase = oklabAmbient?.base ?: Color(palette.neutral.tone(if (isDark) 8 else 96))
+    val targetPrimary = oklabAmbient?.orbPrimary ?: Color(palette.a1.tone(if (isDark) 70 else 84))
+    val targetSecondary = oklabAmbient?.orbSecondary ?: Color(palette.a2.tone(if (isDark) 70 else 86))
+    val targetTertiary = oklabAmbient?.orbTertiary ?: Color(palette.a3.tone(if (isDark) 70 else 84))
+    val targetBase = oklabAmbient?.base ?: Color(palette.n1.tone(if (isDark) 8 else 96))
     val primary by animateColorAsState(targetPrimary, colorSpec, label = "ambientMonetPrimary")
     val secondary by animateColorAsState(targetSecondary, colorSpec, label = "ambientMonetSecondary")
     val tertiary by animateColorAsState(targetTertiary, colorSpec, label = "ambientMonetTertiary")

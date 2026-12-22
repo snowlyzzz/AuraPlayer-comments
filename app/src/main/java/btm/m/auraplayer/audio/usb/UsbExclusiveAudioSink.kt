@@ -23,15 +23,15 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
-import androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.pow
 
 @UnstableApi
 class UsbExclusiveAudioSink(
-    private val delegate: AudioSink,
+    private val delegate: DefaultAudioSink,
     private val context: Context,
     private val isExclusiveEnabled: () -> Boolean,
     private val bufferMsProvider: () -> Int = { 100 },
@@ -43,7 +43,6 @@ class UsbExclusiveAudioSink(
     private val usbAudioDevice = UsbAudioDevice.getInstance(context)
     private val usbLock = Any()
     private val sonicProcessor = SonicAudioProcessor()
-    private val sonicInputConverter = ToFloatPcmAudioProcessor()
     private val fixedRateResampler = UsbStereoResampler()
 
     @Volatile
@@ -68,7 +67,6 @@ class UsbExclusiveAudioSink(
 
     @Volatile
     private var usbStartMediaTimeUs: Long = 0L
-    private var usbStartFrame = 0L
 
     @Volatile
     private var usbStartMediaTimeNeedsInit: Boolean = true
@@ -194,7 +192,6 @@ class UsbExclusiveAudioSink(
 
         if (usbStartMediaTimeNeedsInit) {
             usbStartMediaTimeUs = maxOf(0L, presentationTimeUs)
-            usbStartFrame = stream.framesWritten
             usbStartMediaTimeNeedsInit = false
         }
 
@@ -202,14 +199,9 @@ class UsbExclusiveAudioSink(
             return false
         }
 
-        val applySonic = sonicConfigured && sonicProcessor.isActive
-        val pcmSource: ByteBuffer = if (applySonic) {
-            val duplicate = buffer.duplicate().order(buffer.order())
-            val input = if (sonicInputConverter.isActive) {
-                sonicInputConverter.queueInput(duplicate)
-                sonicInputConverter.output
-            } else duplicate
-            sonicProcessor.queueInput(input)
+        val pcmSource: ByteBuffer = if (isSonicActive() && sonicConfigured) {
+            val duplicate = buffer.duplicate()
+            sonicProcessor.queueInput(duplicate)
             val out = sonicProcessor.output
             if (!out.hasRemaining()) {
                 buffer.position(buffer.limit())
@@ -219,12 +211,11 @@ class UsbExclusiveAudioSink(
         } else {
             buffer.slice().order(buffer.order())
         }
-        val encoding = if (applySonic && sonicInputConverter.isActive) C.ENCODING_PCM_FLOAT else currentEncoding
 
         if (activeUsbSampleRate != currentInputSampleRate && currentInputSampleRate > 0 && activeUsbSampleRate > 0) {
             val resampled = fixedRateResampler.process(
                 pcm = pcmSource,
-                encoding = encoding,
+                encoding = currentEncoding,
                 inputChannels = currentInputChannelCount,
                 inputRate = currentInputSampleRate,
                 outputRate = activeUsbSampleRate,
@@ -233,7 +224,7 @@ class UsbExclusiveAudioSink(
                 thread.enqueueFloat(resampled)
             }
         } else {
-            enqueueToUsbThread(thread, pcmSource, encoding, currentInputChannelCount, activeUsbChannels)
+            enqueueToUsbThread(thread, pcmSource, currentEncoding, currentInputChannelCount, activeUsbChannels)
         }
 
         buffer.position(buffer.limit())
@@ -244,14 +235,13 @@ class UsbExclusiveAudioSink(
         val stream = usbAudioStream
         if (isExclusiveEnabled() && stream?.isAlive == true && activeUsbSampleRate > 0) {
             if (usbStartMediaTimeNeedsInit) return AudioSink.CURRENT_POSITION_NOT_SET
-            return usbMediaTimeUs(stream.framesWritten)
+            val frames = stream.framesWritten
+            val elapsedUs = frames * C.MICROS_PER_SECOND / activeUsbSampleRate
+            val speed = currentPlaybackParameters.speed.takeIf { it > 0f } ?: 1f
+            return usbStartMediaTimeUs + (elapsedUs * speed).toLong()
         }
         return super.getCurrentPositionUs(sourceEnded)
     }
-
-    private fun usbMediaTimeUs(frame: Long): Long =
-        usbStartMediaTimeUs + ((frame - usbStartFrame).coerceAtLeast(0L) *
-            (C.MICROS_PER_SECOND.toDouble() / activeUsbSampleRate) * currentPlaybackParameters.speed).toLong()
 
     override fun hasPendingData(): Boolean {
         val stream = usbAudioStream
@@ -262,18 +252,10 @@ class UsbExclusiveAudioSink(
     }
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-        if (playbackParameters == currentPlaybackParameters) return
-        if (!usbStartMediaTimeNeedsInit && activeUsbSampleRate > 0) {
-            usbAudioStream?.framesWritten?.let { frame ->
-                usbStartMediaTimeUs = usbMediaTimeUs(frame)
-                usbStartFrame = frame
-            }
-        }
         currentPlaybackParameters = playbackParameters
         if (sonicConfigured) {
             sonicProcessor.setSpeed(playbackParameters.speed)
             sonicProcessor.setPitch(playbackParameters.pitch)
-            sonicProcessor.flush(AudioProcessor.StreamMetadata.DEFAULT)
         }
         super.setPlaybackParameters(playbackParameters)
     }
@@ -311,13 +293,6 @@ class UsbExclusiveAudioSink(
     }
 
     override fun reset() {
-        releaseUsbStream(closeDevice = false)
-        if (sonicConfigured) {
-            sonicProcessor.reset()
-            sonicConfigured = false
-        }
-        fixedRateResampler.reset()
-        usbStartMediaTimeNeedsInit = true
         super.reset()
     }
 
@@ -590,19 +565,12 @@ class UsbExclusiveAudioSink(
     }
 
     private fun configureSonic(sampleRate: Int, channels: Int, encoding: Int) {
-        sonicInputConverter.reset()
         sonicConfigured = runCatching {
             if (sampleRate <= 0 || channels <= 0) {
                 sonicProcessor.reset()
                 false
             } else {
-                val inputFormat = AudioProcessor.AudioFormat(sampleRate, channels, encoding)
-                val sonicFormat = if (encoding == C.ENCODING_PCM_24BIT || encoding == C.ENCODING_PCM_32BIT) {
-                    sonicInputConverter.configure(inputFormat).also {
-                        sonicInputConverter.flush(AudioProcessor.StreamMetadata.DEFAULT)
-                    }
-                } else inputFormat
-                sonicProcessor.configure(sonicFormat)
+                sonicProcessor.configure(AudioProcessor.AudioFormat(sampleRate, channels, encoding))
                 sonicProcessor.setSpeed(currentPlaybackParameters.speed)
                 sonicProcessor.setPitch(currentPlaybackParameters.pitch)
                 sonicProcessor.flush(AudioProcessor.StreamMetadata.DEFAULT)
@@ -610,6 +578,9 @@ class UsbExclusiveAudioSink(
             }
         }.getOrDefault(false)
     }
+
+    private fun isSonicActive(): Boolean =
+        currentPlaybackParameters.speed != 1f || currentPlaybackParameters.pitch != 1f
 
     private fun enqueueToUsbThread(
         thread: UsbStreamingThread,
@@ -707,25 +678,17 @@ class UsbExclusiveAudioSink(
 }
 
 /**
- * Stateful Catmull-Rom stereo resampler with downsampling lowpass pre-filter for fixed-rate (48 kHz) USB compatibility mode.
+ * Stateful linear stereo resampler for fixed-rate (48 kHz) USB compatibility mode.
  */
 internal class UsbStereoResampler {
-    private var prev2L = 0f
-    private var prev2R = 0f
-    private var prev1L = 0f
-    private var prev1R = 0f
-    private var lpPrevL = 0f
-    private var lpPrevR = 0f
+    private var prevL = 0f
+    private var prevR = 0f
     private var hasPrev = false
     private var phase = 0.0
 
     fun reset() {
-        prev2L = 0f
-        prev2R = 0f
-        prev1L = 0f
-        prev1R = 0f
-        lpPrevL = 0f
-        lpPrevR = 0f
+        prevL = 0f
+        prevR = 0f
         hasPrev = false
         phase = 0.0
     }
@@ -759,83 +722,36 @@ internal class UsbStereoResampler {
             }
         }
 
-        if (inputRate > outputRate && inFrames > 1) {
-            // Lightweight 3-tap [0.25, 0.5, 0.25] zero-phase-ish anti-alias pre-filter before decimation.
-            var prevL = if (hasPrev) lpPrevL else inL[0]
-            var prevR = if (hasPrev) lpPrevR else inR[0]
-            lpPrevL = inL[inFrames - 1]
-            lpPrevR = inR[inFrames - 1]
-            for (i in 0 until inFrames) {
-                val curL = inL[i]
-                val curR = inR[i]
-                val nextL = if (i + 1 < inFrames) inL[i + 1] else curL
-                val nextR = if (i + 1 < inFrames) inR[i + 1] else curR
-                inL[i] = 0.25f * prevL + 0.5f * curL + 0.25f * nextL
-                inR[i] = 0.25f * prevR + 0.5f * curR + 0.25f * nextR
-                prevL = curL
-                prevR = curR
-            }
-        } else {
-            lpPrevL = inL[inFrames - 1]
-            lpPrevR = inR[inFrames - 1]
-        }
-
         val step = inputRate.toDouble() / outputRate.toDouble()
         val estOut = ((inFrames.toDouble() / step) + 4).toInt().coerceAtLeast(1)
         val out = FloatArray(estOut * 2)
         var outCount = 0
 
         if (!hasPrev) {
-            prev2L = inL[0]
-            prev2R = inR[0]
-            prev1L = inL[0]
-            prev1R = inR[0]
+            prevL = inL[0]
+            prevR = inR[0]
             hasPrev = true
             phase = 0.0
         }
 
-        fun sampleAt(arr: FloatArray, p2: Float, p1: Float, idx: Int): Float = when {
-            idx <= -2 -> p2
-            idx == -1 -> p1
-            idx >= inFrames -> arr[inFrames - 1]
-            else -> arr[idx]
-        }
-
         while (phase < inFrames - 1) {
             val idx = kotlin.math.floor(phase).toInt()
-            val t = (phase - idx).toFloat()
+            val frac = (phase - idx).toFloat()
+            val l0 = if (idx < 0) prevL else inL[idx]
+            val r0 = if (idx < 0) prevR else inR[idx]
+            val l1 = if (idx + 1 < 0) prevL else inL[idx + 1]
+            val r1 = if (idx + 1 < 0) prevR else inR[idx + 1]
             if (outCount * 2 + 1 >= out.size) break
-            out[outCount * 2] = cubicHermite(
-                sampleAt(inL, prev2L, prev1L, idx - 1),
-                sampleAt(inL, prev2L, prev1L, idx),
-                sampleAt(inL, prev2L, prev1L, idx + 1),
-                sampleAt(inL, prev2L, prev1L, idx + 2),
-                t,
-            )
-            out[outCount * 2 + 1] = cubicHermite(
-                sampleAt(inR, prev2R, prev1R, idx - 1),
-                sampleAt(inR, prev2R, prev1R, idx),
-                sampleAt(inR, prev2R, prev1R, idx + 1),
-                sampleAt(inR, prev2R, prev1R, idx + 2),
-                t,
-            )
+            out[outCount * 2] = l0 + (l1 - l0) * frac
+            out[outCount * 2 + 1] = r0 + (r1 - r0) * frac
             outCount++
             phase += step
         }
 
         phase -= inFrames
-        prev2L = if (inFrames >= 2) inL[inFrames - 2] else prev1L
-        prev2R = if (inFrames >= 2) inR[inFrames - 2] else prev1R
-        prev1L = inL[inFrames - 1]
-        prev1R = inR[inFrames - 1]
+        prevL = inL[inFrames - 1]
+        prevR = inR[inFrames - 1]
         return if (outCount * 2 == out.size) out else out.copyOf(outCount * 2)
-    }
-
-    private fun cubicHermite(y0: Float, y1: Float, y2: Float, y3: Float, t: Float): Float {
-        val a0 = -0.5f * y0 + 1.5f * y1 - 1.5f * y2 + 0.5f * y3
-        val a1 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3
-        val a2 = -0.5f * y0 + 0.5f * y2
-        return (((a0 * t + a1) * t + a2) * t + y1).coerceIn(-1.0f, 1.0f)
     }
 
     private fun readNormalizedSample(buf: ByteBuffer, encoding: Int): Float = when (encoding) {

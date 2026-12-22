@@ -40,8 +40,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Mic
-import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.extended.Mic
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -285,7 +284,7 @@ internal fun AuraSingControl(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Mic.toImageVector(),
+                    imageVector = MiuixIcons.Regular.Mic,
                     contentDescription = tr("aura_sing_title", "Aura Sing"),
                     tint = iconColor,
                     modifier = Modifier.size(20.dp),

@@ -1,11 +1,8 @@
 package btm.m.auraplayer
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.util.Log
 import btm.m.auraplayer.data.*
 import btm.m.auraplayer.ui.I18n
 import coil3.ImageLoader
@@ -16,17 +13,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okio.Path.Companion.toOkioPath
 
 class AuraApplication : Application(), SingletonImageLoader.Factory {
-    internal val globalMaterial by lazy { btm.m.auraplayer.ui.GlobalMaterialStore(this) }
-    internal val hdrCoverDatabase by lazy { HdrCoverDatabase(this) }
-
-    internal val localArtworkThumbnailCache by lazy {
-        DiskCache.Builder()
-            .directory(noBackupFilesDir.resolve(LocalArtworkThumbnail.CACHE_DIRECTORY).toOkioPath())
-            .maxSizeBytes(128L * 1024 * 1024)
-            .build()
-    }
     lateinit var nowPlaying: btm.m.auraplayer.playback.NowPlayingSettings; private set
-    internal val weather by lazy { WeatherRepository(this) }
     lateinit var rearScreen: btm.m.auraplayer.rear.RearScreenSettings; private set
     lateinit var llmTranslation: btm.m.auraplayer.lyrics.LlmTranslationSettings; private set
     lateinit var rearPrivilege: btm.m.auraplayer.rear.RearScreenPrivilegeManager; private set
@@ -35,21 +22,10 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     lateinit var auraMix: btm.m.auraplayer.auramix.AuraMixSettings; private set
     lateinit var settings: AuraSettings; private set
     lateinit var cutoutRing: CutoutRingSettings; private set
-    lateinit var desktopWidget: DesktopWidgetSettings; private set
-    lateinit var workshop: WorkshopStore; private set
     lateinit var cutoutRingController: btm.m.auraplayer.ui.CutoutRingOverlayController; private set
-    lateinit var lyricLibrary: btm.m.auraplayer.lyrics.LyricLibraryStore; private set
-    lateinit var lyricsRepository: btm.m.auraplayer.lyrics.LyricsRepository; private set
-    lateinit var floatingLyrics: FloatingLyricsSettings; private set
-    lateinit var floatingLyricsController: btm.m.auraplayer.ui.FloatingLyricsOverlayController; private set
-    lateinit var hyperIslandLyrics: HyperIslandLyricsSettings; private set
-    lateinit var lyriconProviderController: btm.m.auraplayer.playback.LyriconProviderController; private set
-    lateinit var hyperIslandLyricsController: btm.m.auraplayer.playback.HyperIslandLyricsController; private set
     internal lateinit var navigationMaterial: btm.m.auraplayer.ui.navigation.NavigationMaterialStore; private set
     lateinit var history: LibraryHistory; private set
-    lateinit var lyricBookmarks: LyricBookmarkStore; private set
     lateinit var neteaseListenStore: NeteaseListenStore; private set
-    lateinit var listeningProfileStore: ListeningProfileStore; private set
     lateinit var session: SecureSession; private set
     lateinit var api: NeteaseApi; private set
     lateinit var qq: QqMusicApi; private set
@@ -62,9 +38,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     @Volatile var endpoint: String = ""; private set
     override fun onCreate() {
         super.onCreate()
-        AppLogManager.installCrashHandler(this)
         settings = AuraSettings(this)
-        applyLauncherIconMode(settings.value.launcherIconMode, resources.configuration)
         navigationMaterial = btm.m.auraplayer.ui.navigation.NavigationMaterialStore(this)
         nowPlaying = btm.m.auraplayer.playback.NowPlayingSettings(this)
         rearScreen = btm.m.auraplayer.rear.RearScreenSettings(this)
@@ -75,9 +49,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         auraSing = btm.m.auraplayer.sing.AuraSingEngine(this)
         auraMix = btm.m.auraplayer.auramix.AuraMixSettings(this)
         history = LibraryHistory(this)
-        lyricBookmarks = LyricBookmarkStore(this)
         neteaseListenStore = NeteaseListenStore(this)
-        listeningProfileStore = ListeningProfileStore(this)
         session = SecureSession(this)
         accountsState = MultiAccountStateCodec.decode(session.read())
         cookie = accountsState.activeCookie
@@ -100,31 +72,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         qq = QqMusicApi({ qqEndpoint }, { qqUin }, { qqCookie }, metadataCache = sharedMetadataCache)
         I18n.initialize(this, settings.value.language)
         cutoutRing = CutoutRingSettings(this)
-        desktopWidget = DesktopWidgetSettings(this)
-        workshop = WorkshopStore(this)
-        workshop.reapplyRuntimeOverlays()
         cutoutRingController = btm.m.auraplayer.ui.CutoutRingOverlayController(this, cutoutRing)
-        lyricLibrary = btm.m.auraplayer.lyrics.LyricLibraryStore(this)
-        lyricsRepository = btm.m.auraplayer.lyrics.LyricsRepository(
-            context = this,
-            llmConfigProvider = { llmTranslation.current },
-            llmApiKeyProvider = { llmTranslation.apiKeyFor() },
-            preferEmbeddedLyricsProvider = { nowPlaying.state.value.preferEmbeddedLyrics },
-            lyricLibraryProvider = { lyricLibrary },
-            preferLyricLibraryProvider = { nowPlaying.state.value.preferLyricLibrary },
-            workshopLyricsProvider = { song ->
-                song.workshopPluginId?.let { id ->
-                    workshop.getSourcePayload(id)?.let { source ->
-                        WorkshopClient.sourceLyricsBlocking(source, workshop.getSourceCredentials(id), song)
-                    }
-                }
-            },
-        )
-        floatingLyrics = FloatingLyricsSettings(this)
-        floatingLyricsController = btm.m.auraplayer.ui.FloatingLyricsOverlayController(this, floatingLyrics)
-        hyperIslandLyrics = HyperIslandLyricsSettings(this)
-        lyriconProviderController = btm.m.auraplayer.playback.LyriconProviderController(this)
-        hyperIslandLyricsController = btm.m.auraplayer.playback.HyperIslandLyricsController(this, hyperIslandLyrics)
         btm.m.auraplayer.download.MusicDownloads.resume(this)
         if (btm.m.auraplayer.widget.WidgetUpdateCoordinator.hasActiveWidgets(this)) {
             btm.m.auraplayer.widget.WidgetUpdateCoordinator.requestUpdate(this)
@@ -132,49 +80,16 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (settings.value.launcherIconMode == LauncherIconMode.SYSTEM) {
-            applyLauncherIconMode(LauncherIconMode.SYSTEM, newConfig)
-        }
         cutoutRingController.onConfigurationChanged()
-        floatingLyricsController.onConfigurationChanged()
         if (btm.m.auraplayer.widget.WidgetUpdateCoordinator.hasActiveWidgets(this)) {
             btm.m.auraplayer.widget.WidgetUpdateCoordinator.requestUpdate(this)
         }
     }
-
-    internal fun setLauncherIconMode(mode: LauncherIconMode): Boolean {
-        if (!applyLauncherIconMode(mode, resources.configuration)) return false
-        settings.update { it.copy(launcherIconMode = mode) }
-        return true
-    }
-
-    private fun applyLauncherIconMode(mode: LauncherIconMode, configuration: Configuration): Boolean {
-        val systemDark = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val useDarkIcon = mode.usesDarkIcon(systemDark)
-        val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        // Give the launcher the same fixed icon for both manual and system-driven selection.
-        val aliases = listOf(
-            "LauncherLight" to if (useDarkIcon) disabled else enabled,
-            "LauncherDark" to if (useDarkIcon) enabled else disabled,
-        )
-        return runCatching {
-            val pm = packageManager
-            val changes = aliases.mapNotNull { (alias, state) ->
-                val component = ComponentName(packageName, "${MainActivity::class.java.packageName}.$alias")
-                if (pm.getComponentEnabledSetting(component) == state) null
-                else PackageManager.ComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
-            }
-            if (changes.isNotEmpty()) pm.setComponentEnabledSettings(changes)
-        }.onFailure { Log.w("AuraLauncherIcon", "Could not apply launcher icon mode $mode", it) }.isSuccess
-    }
-
     override fun newImageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(CloudImageResizeInterceptor())
             add(OkHttpNetworkFetcherFactory(callFactory = { CloudHttpClient.media }))
             add(LocalAudioArtworkFetcher.Factory(context))
-            add(LocalArtworkThumbnail.Factory { localArtworkThumbnailCache })
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, .15).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("artwork").toOkioPath()).maxSizeBytes(256L * 1024 * 1024).build() }
@@ -190,13 +105,6 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     fun neteaseAudioCacheScope(): String {
         activeStoredAccount()?.userId?.takeIf { it > 0L }?.let { return "u$it" }
         val activeCookie = cookie.trim()
-        return if (activeCookie.isNotEmpty()) "c${CloudMetadataCache.digest(activeCookie).take(12)}" else "guest"
-    }
-    fun qqAudioCacheScope(): String {
-        activeStoredQqAccount()?.userId?.takeIf { it > 0L }?.let { return "q$it" }
-        val uin = qqUin.trim()
-        if (uin.isNotEmpty() && uin != "0") return "q$uin"
-        val activeCookie = qqCookie.trim()
         return if (activeCookie.isNotEmpty()) "c${CloudMetadataCache.digest(activeCookie).take(12)}" else "guest"
     }
     fun saveAccountSession(user: CloudAccount, cookieValue: String) =

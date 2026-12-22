@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.playback.LyricTheme
 import btm.m.auraplayer.playback.TokyoSceneLandmark
 import btm.m.auraplayer.playback.TokyoSceneTime
-import com.materialkolor.palettes.CorePalettes
+import com.materialkolor.palettes.CorePalette
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -398,8 +398,8 @@ internal fun lyricThemeSpec(theme: LyricTheme): LyricThemeSpec = when (theme) {
         secondaryInkColor = Color(0xFFC3D7F4),
         accentArgb = 0xFFFF8844.toInt(),
         secondaryAccentArgb = 0xFF4CD8FF.toInt(),
-        glowArgb = 0xB508101F.toInt(),
-        glowRadiusDp = 5f,
+        glowArgb = 0x99FF7D45.toInt(),
+        glowRadiusDp = 10f,
         wordGlowBoost = 1.38f,
         depthBlurMultiplier = 1.30f,
         cameraTiltXDeg = 16f,
@@ -416,7 +416,7 @@ internal fun lyricThemeSpec(theme: LyricTheme): LyricThemeSpec = when (theme) {
         pvEffect = LyricPvEffect.TOKYO_SKYLINE,
         heroScale = 1.13f,
         entrySlideDp = 24f,
-        watermarkAlpha = 0f,
+        watermarkAlpha = 0.07f,
         staggerPattern = listOf(0.04f, 0.70f, 0.12f, 0.78f, 0.28f),
         tiltPatternDeg = listOf(-2.4f, 2.6f, -1.6f, 2.0f, -1.8f),
     )
@@ -436,7 +436,7 @@ internal fun PlayerLyricThemeBackdrop(
     theme: LyricTheme,
     blend: Float,
     phase: Float,
-    palette: CorePalettes,
+    palette: CorePalette,
     spatialTilt: Offset = Offset.Zero,
     tokyoSceneTime: TokyoSceneTime = TokyoSceneTime.FOLLOW_SYSTEM,
     tokyoSceneLandmark: TokyoSceneLandmark = TokyoSceneLandmark.CITY_WALK,
@@ -456,6 +456,8 @@ internal fun PlayerLyricThemeBackdrop(
             )
         }
     }
+    val tokyoBlueprint = remember { TokyoCityBlueprint() }
+    val tokyoScratch = remember { TokyoRenderScratch() }
     var previousWalkBlend by remember { mutableStateOf(resolveTokyoWalkBlend(tokyoSceneLandmark, phase)) }
     var initializedLandmark by remember { mutableStateOf(tokyoSceneLandmark) }
     val walkMorph = remember { Animatable(1f) }
@@ -472,18 +474,16 @@ internal fun PlayerLyricThemeBackdrop(
         }
     }
     val hasSpatial = abs(spatialTilt.x) > 0.0005f || abs(spatialTilt.y) > 0.0005f
-    val tintA = remember(palette) { Color(palette.primary.tone(68)) }
-    val tintB = remember(palette) { Color(palette.tertiary.tone(72)) }
+    val tintA = remember(palette) { Color(palette.a1.tone(68)) }
+    val tintB = remember(palette) { Color(palette.a3.tone(72)) }
     Box(modifier.graphicsLayer { alpha = blend.coerceIn(0f, 1f) }) {
         Crossfade(targetState = theme, animationSpec = tween(420), label = "lyricThemeCrossfade") { current ->
             if (current == LyricTheme.BLUR) return@Crossfade
             val shaderRenderer = remember(current) {
                 agslShaderSourceForLyricTheme(current)?.let(::LyricThemeShaderRenderer)
             }
-            val tokyoScratch = if (current == LyricTheme.TOKYO_CITYSCAPE) remember { TokyoRenderScratch() } else null
             val tokyoLighting = if (current == LyricTheme.TOKYO_CITYSCAPE) {
-                val minute = if (tokyoSceneTime == TokyoSceneTime.FOLLOW_SYSTEM) System.currentTimeMillis() / 60_000L else 0L
-                remember(tokyoSceneTime, minute) { resolveCurrentTokyoLighting(tokyoSceneTime) }
+                resolveCurrentTokyoLighting(tokyoSceneTime)
             } else {
                 null
             }
@@ -531,12 +531,14 @@ internal fun PlayerLyricThemeBackdrop(
                         LyricTheme.FADED_FILM -> drawFadedFilm(phase, particles, drewShader)
                         LyricTheme.TOKYO_CITYSCAPE -> drawTokyoCityscapeScene(
                             scope = this,
-                            lighting = checkNotNull(tokyoLighting),
+                            lighting = tokyoLighting ?: resolveCurrentTokyoLighting(tokyoSceneTime),
                             phase = phase,
                             spatialTilt = spatialTilt,
-                            walkBlend = checkNotNull(activeWalkBlend),
+                            blend = 1f,
+                            walkBlend = activeWalkBlend ?: resolveTokyoWalkBlend(tokyoSceneLandmark, phase),
                             drawFallbackSky = !drewShader,
-                            scratch = checkNotNull(tokyoScratch),
+                            blueprint = tokyoBlueprint,
+                            scratch = tokyoScratch,
                         )
                     }
                 }
@@ -676,11 +678,11 @@ private fun DrawScope.drawAfterglowShore(
 private fun DrawScope.drawStreamingShadows(
     phase: Float,
     particles: List<BackdropParticle>,
-    palette: CorePalettes,
+    palette: CorePalette,
     hasShaderBase: Boolean,
 ) {
-    val tintA = Color(palette.primary.tone(68))
-    val tintB = Color(palette.tertiary.tone(72))
+    val tintA = Color(palette.a1.tone(68))
+    val tintB = Color(palette.a3.tone(72))
     if (!hasShaderBase) {
         drawRect(
             Brush.linearGradient(
@@ -1041,13 +1043,13 @@ private fun DrawScope.drawLimeSoda(
 private fun DrawScope.drawMonetGarden(
     phase: Float,
     particles: List<BackdropParticle>,
-    palette: CorePalettes,
+    palette: CorePalette,
     hasShaderBase: Boolean,
 ) {
     val lilyGreen = Color(0xFF69B58C)
     val lavender = Color(0xFFB59CF2)
     val rose = Color(0xFFF09EB4)
-    val coverHint = Color(palette.primary.tone(72))
+    val coverHint = Color(palette.a1.tone(72))
     val brushColors = listOf(lilyGreen, lavender, rose, coverHint)
     if (!hasShaderBase) {
         drawRect(Color(0xFF141C2E))

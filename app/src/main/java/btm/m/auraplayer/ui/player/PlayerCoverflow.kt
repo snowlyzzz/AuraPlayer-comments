@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,7 +46,6 @@ import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.R
 import btm.m.auraplayer.auramix.AuraMixVisualTransition
 import btm.m.auraplayer.data.Song
-import btm.m.auraplayer.data.hdrCoverLabel
 import btm.m.auraplayer.lyrics.scaleSpatialParallaxTilt
 import btm.m.auraplayer.playback.CoverAnimation
 import btm.m.auraplayer.playback.CoverTheme
@@ -61,19 +61,16 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import com.kyant.backdrop.Backdrop
-import btm.m.auraplayer.ui.drawAppGlassBackdrop
-import btm.m.auraplayer.ui.materialBlur
-import btm.m.auraplayer.ui.materialLens
-import btm.m.auraplayer.ui.withMaterialOpacity
+import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur as backdropBlur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
-import com.materialkolor.palettes.CorePalettes
+import com.materialkolor.palettes.CorePalette
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.material.EdgeStrokes
-import top.yukonga.miuix.kmp.material.drawEdgeStroke
+import top.yukonga.miuix.kmp.blur.LocalRuntimeShaderCache
+import top.yukonga.miuix.kmp.blur.highlight.Highlight as MiuixHighlight
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -242,16 +239,16 @@ internal fun Modifier.playerDockGlassSurface(
         else -> menuTint.copy(alpha = if (isLightDock) 0.52f else 0.26f)
     }
     return if (advancedMaterial) {
-        this.drawAppGlassBackdrop(
+        this.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
                 vibrancy()
-                materialBlur(blurRadius.toPx(), it)
-                materialLens(lensWidth.toPx(), lensEdge.toPx(), it, chromaticAberration = true)
+                backdropBlur(blurRadius.toPx())
+                lens(lensWidth.toPx(), lensEdge.toPx(), chromaticAberration = true)
             },
             highlight = { Highlight.Default.copy(alpha = 0.58f) },
-            onDrawSurface = { drawRect(dockSurfaceTint.withMaterialOpacity(it)) },
+            onDrawSurface = { drawRect(dockSurfaceTint) },
         )
     } else {
         val solidTint = oneUi?.card ?: expressive?.surfaceContainer ?: menuTint
@@ -776,7 +773,7 @@ internal data class CoverThemeStageParams(
     val model: AuraViewModel,
     val song: Song,
     val appearance: NowPlayingConfig,
-    val coverPalette: CorePalettes,
+    val coverPalette: CorePalette,
     val expressive: PlayerExpressiveColors?,
     val oneUi: PlayerOneUiColors?,
     val backdrop: Backdrop,
@@ -1167,8 +1164,10 @@ internal fun PlayerCoverflowStage(
     }
     val cornerRadius = (metrics.cardSize * 0.088f).coerceIn(16.dp, 26.dp)
     val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val shaderCache = LocalRuntimeShaderCache.current
+    val highlightPaint = remember { Paint() }
     val useMiuixHighlight = advancedMaterial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val miuixCenteredHighlight = remember { EdgeStrokes.Default.copy(width = 0.85.dp) }
+    val miuixCenteredHighlight = remember { MiuixHighlight.Default.copy(width = 0.85.dp, alpha = 0.86f) }
 
     Box(modifier = modifier.fillMaxSize()) {
         PlayerQueueCounterBadge(
@@ -1350,8 +1349,6 @@ internal fun PlayerCoverflowStage(
                             animation = if (isActiveTrack) appearance.coverAnimation else CoverAnimation.DEFAULT,
                             animate = isActiveTrack && active,
                             transitionKey = track.key,
-                            hdrEligible = isActiveTrack,
-                            hdrLabel = track.hdrCoverLabel(),
                             mixVisual = if (isActiveTrack) mixVisual else null,
                             placeholderTint = activeInk.copy(alpha = 0.3f),
                             spatialState = if (isActiveTrack) spatialCoverState else SpatialCoverResolveState.Idle,
@@ -1380,7 +1377,7 @@ internal fun PlayerCoverflowStage(
                                     .matchParentSize()
                                     .drawWithContent {
                                         drawContent()
-                                        drawEdgeStroke(cardShape, miuixCenteredHighlight, alpha = 0.86f)
+                                        drawMiuixHighlight(miuixCenteredHighlight, cardShape, shaderCache, highlightPaint)
                                     },
                             )
                         } else {

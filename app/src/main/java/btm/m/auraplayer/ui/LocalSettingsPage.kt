@@ -10,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.data.BannerMotionPlayMode
@@ -41,8 +41,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music1
-import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.extended.Music
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.nio.ByteBuffer
@@ -130,29 +129,12 @@ fun LocalSettingsPage(model: AuraViewModel, padding: PaddingValues) {
     var avatarDialogOpen by remember { mutableStateOf(false) }
     var textTarget by remember { mutableStateOf<LocalProfileTextTarget?>(null) }
     var textDraft by remember { mutableStateOf("") }
-    val listState = rememberLazyListState()
-    HandleSettingsHighlightScroll(listState) { targetId ->
-        when (targetId) {
-            "disable_cloud" -> 0
-            else -> null
-        }
-    }
 
     LazyColumn(
         pageContentModifier(),
-        state = listState,
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "local_disable_cloud") {
-            SeamlessCard(
-                Modifier.fillMaxWidth(),
-                cornerRadius = 26.dp,
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                InlineSettingControl(InlineSettingKey.DISABLE_CLOUD, model)
-            }
-        }
         item {
             Group(tr("local_home_profile", "首页展示")) {
                 Preference(
@@ -186,7 +168,6 @@ fun LocalSettingsPage(model: AuraViewModel, padding: PaddingValues) {
 
     ProfileImagePickerDialog(
         show = avatarDialogOpen,
-        title = tr("local_avatar", "头像"),
         savedPath = value.localAvatarPath,
         prefix = "avatar",
         defaultRatio = 1f,
@@ -195,36 +176,49 @@ fun LocalSettingsPage(model: AuraViewModel, padding: PaddingValues) {
     )
 
     val editingText = textTarget
-    val label = when (editingText) {
-        LocalProfileTextTarget.USERNAME -> tr("local_username", "用户名")
-        LocalProfileTextTarget.SIGNATURE -> tr("local_home_signature", "首页签名")
-        null -> ""
-    }
-    AuraInputSheet(
+    WindowDialog(
         show = editingText != null,
-        title = label,
-        onDismissRequest = { textTarget = null },
-        onConfirm = {
-            val trimmed = textDraft.trim()
-            when (editingText) {
-                LocalProfileTextTarget.USERNAME -> model.updateSettings { it.copy(localUserName = trimmed) }
-                LocalProfileTextTarget.SIGNATURE -> model.updateSettings { it.copy(localHomeSignature = trimmed) }
-                null -> Unit
-            }
-            textTarget = null
+        title = when (editingText) {
+            LocalProfileTextTarget.USERNAME -> tr("local_username", "用户名")
+            LocalProfileTextTarget.SIGNATURE -> tr("local_home_signature", "首页签名")
+            null -> null
         },
-        confirmLabel = tr("save", "保存"),
+        titleTextAlign = TextAlign.Start,
+        onDismissRequest = { textTarget = null },
     ) {
-        MochiFormField(
+        val label = when (editingText) {
+            LocalProfileTextTarget.USERNAME -> tr("local_username", "用户名")
+            LocalProfileTextTarget.SIGNATURE -> tr("local_home_signature", "首页签名")
+            null -> ""
+        }
+        AuraTextField(
             value = textDraft,
             onValueChange = { textDraft = it },
             singleLine = editingText == LocalProfileTextTarget.USERNAME,
             label = label,
-            useLabelAsPlaceholder = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (editingText == LocalProfileTextTarget.SIGNATURE) Modifier.heightIn(min = 100.dp, max = 180.dp) else Modifier),
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassDialogButton({ textTarget = null }, Modifier.weight(1f)) { Text(tr("cancel", "取消")) }
+            GlassDialogButton(
+                onClick = {
+                    val trimmed = textDraft.trim()
+                    when (editingText) {
+                        LocalProfileTextTarget.USERNAME -> model.updateSettings { it.copy(localUserName = trimmed) }
+                        LocalProfileTextTarget.SIGNATURE -> model.updateSettings { it.copy(localHomeSignature = trimmed) }
+                        null -> Unit
+                    }
+                    textTarget = null
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(tr("save", "保存")) }
+        }
     }
 }
 
@@ -233,31 +227,6 @@ fun LocalSettingsPage(model: AuraViewModel, padding: PaddingValues) {
 internal fun HomeBannerSettings(model: AuraViewModel, target: HomeBannerTarget) {
     val settings = model.settings.value
     val bannerConfig = settings.bannerConfig(target)
-    val followOptions = listOf(null) + HomeBannerTarget.entries.filter { it != target }
-    val selectedSource = bannerConfig.followTarget?.takeIf { settings.canFollowBanner(target, it) }
-    GlassDropdownPreference(
-        title = tr("local_banner_follow", "跟随首页横幅"),
-        items = followOptions.map { source ->
-            when (source) {
-                null -> tr("local_banner_follow_none", "不跟随")
-                HomeBannerTarget.LOCAL -> tr("home_content_local", "本地")
-                HomeBannerTarget.NETEASE -> tr("netease", "网易云音乐")
-                HomeBannerTarget.QQ -> tr("qq_music", "QQ音乐")
-            }
-        },
-        selectedIndex = followOptions.indexOf(selectedSource),
-        disabledIndices = followOptions.indices.filterNot { settings.canFollowBanner(target, followOptions[it]) }.toSet(),
-        backdrop = LocalToolbarBackdrop.current,
-    ) { index ->
-        val source = followOptions[index]
-        model.updateSettings { current ->
-            if (current.canFollowBanner(target, source)) {
-                current.withBannerConfig(target) { it.copy(followTarget = source) }
-            } else current
-        }
-    }
-    if (selectedSource != null) return
-
     val activeStyle = bannerConfig.style
     val styleConfig = bannerConfig.styleConfig(activeStyle)
     var bannerDialogOpen by remember { mutableStateOf(false) }
@@ -292,7 +261,7 @@ internal fun HomeBannerSettings(model: AuraViewModel, target: HomeBannerTarget) 
     GlassDropdownPreference(
         title = tr("local_banner_style", "横幅样式"),
         items = bannerLabels,
-        selectedIndex = bannerStyles.indexOf(activeStyle),
+        selectedIndex = bannerStyles.indexOf(activeStyle).coerceAtLeast(0),
         backdrop = LocalToolbarBackdrop.current,
     ) { index ->
         model.updateSettings { current ->
@@ -488,7 +457,6 @@ internal fun HomeBannerSettings(model: AuraViewModel, target: HomeBannerTarget) 
 
     ProfileImagePickerDialog(
         show = bannerDialogOpen,
-        title = tr("local_banner_image", "横幅图片"),
         savedPath = bannerConfig.imagePath,
         prefix = target.imagePrefix,
         defaultRatio = 16f / 9f,
@@ -505,7 +473,6 @@ internal fun HomeBannerSettings(model: AuraViewModel, target: HomeBannerTarget) 
 @Composable
 private fun ProfileImagePickerDialog(
     show: Boolean,
-    title: String,
     savedPath: String,
     prefix: String,
     defaultRatio: Float,
@@ -537,71 +504,82 @@ private fun ProfileImagePickerDialog(
         }
     }
 
-    AuraInputSheet(
+    WindowDialog(
         show = show,
-        title = title,
-        dismissEnabled = !selectingImage,
-        onDismissRequest = onDismiss,
-        confirmEnabled = !selectingImage,
-        confirmLabel = tr("save", "保存"),
-        onConfirm = {
-            val picked = draftImage
-            val cleared = draftCleared
-            if (picked == null && !cleared) {
-                onDismiss()
-                return@AuraInputSheet
-            }
-            selectingImage = true
-            scope.launch {
-                try {
-                    val nextPath = if (picked != null) {
-                        LocalProfileImages.save(context, prefix, picked)
-                    } else {
-                        LocalProfileImages.clear(context, prefix)
-                        ""
-                    }
-                    onSaved(nextPath)
-                    onDismiss()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    imageError = tr("tag_image_failed", "无法读取图片，请选择不超过 32 MB 的有效图片")
-                } finally {
-                    selectingImage = false
-                }
-            }
-        },
+        onDismissRequest = { if (!selectingImage) onDismiss() },
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             LocalProfileImagePreview(
                 picked = draftImage,
                 savedPath = if (draftCleared) "" else savedPath,
                 defaultRatio = defaultRatio,
-                modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
+                modifier = Modifier.widthIn(max = 180.dp).fillMaxWidth(),
             )
-        }
-        AuraSheetListCard {
-            MochiSheetListRow(
-                title = tr("select_file", "选择文件"),
-                chevron = true,
-                enabled = !selectingImage,
-                onClick = { pickImage.launch(arrayOf("image/*")) },
-            )
-            MochiSheetListRow(
-                title = tr("restore", "恢复"),
-                enabled = !selectingImage && !draftCleared,
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(
+                    onClick = { pickImage.launch(arrayOf("image/*")) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !selectingImage,
+                ) { Text(tr("select_file", "选择文件")) }
+                GlassDialogButton(
+                    onClick = {
+                        draftImage = null
+                        draftCleared = true
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !selectingImage,
+                ) { Text(tr("restore", "恢复")) }
+            }
+            GlassDialogButton(
                 onClick = {
-                    draftImage = null
-                    draftCleared = true
+                    val picked = draftImage
+                    val cleared = draftCleared
+                    if (picked == null && !cleared) {
+                        onDismiss()
+                        return@GlassDialogButton
+                    }
+                    selectingImage = true
+                    scope.launch {
+                        try {
+                            val nextPath = if (picked != null) {
+                                LocalProfileImages.save(context, prefix, picked)
+                            } else {
+                                LocalProfileImages.clear(context, prefix)
+                                ""
+                            }
+                            onSaved(nextPath)
+                            onDismiss()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            imageError = tr("tag_image_failed", "无法读取图片，请选择不超过 32 MB 的有效图片")
+                        } finally {
+                            selectingImage = false
+                        }
+                    }
                 },
-            )
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !selectingImage,
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(tr("save", "保存")) }
+            GlassDialogButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !selectingImage,
+            ) { Text(tr("cancel", "取消")) }
         }
     }
 
     WindowDialog(
         show = imageError != null,
         title = tr("notice", "提示"),
+        titleTextAlign = TextAlign.Start,
         summary = imageError,
+        summaryTextAlign = TextAlign.Start,
         onDismissRequest = { imageError = null },
     ) {
         GlassDialogButton({ imageError = null }, Modifier.fillMaxWidth()) { Text(tr("ok", "确定")) }
@@ -646,7 +624,7 @@ private fun LocalProfileImagePreview(
     Box(
         modifier = modifier
             .aspectRatio((ratio ?: savedRatio).coerceIn(0.6f, 2.4f))
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(22.5.dp))
             .background(MiuixTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
@@ -673,7 +651,7 @@ private fun LocalProfileImagePreview(
             )
         } else {
             Image(
-                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                imageVector = MiuixIcons.Regular.Music,
                 contentDescription = null,
                 modifier = Modifier.size(36.dp),
                 colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.primary),

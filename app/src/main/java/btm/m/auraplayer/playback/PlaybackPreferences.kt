@@ -5,10 +5,6 @@ import android.content.Context
 enum class StreamQuality(val level: String) { STANDARD("standard"), HIGHER("higher"), HIGH("exhigh"), LOSSLESS("lossless"), HIRES("hires"), SPATIAL("jyeffect"), SURROUND("sky"), DOLBY("dolby"), VIVID("vivid"), MASTER("jymaster") }
 enum class LyricTranslationSource { LLM, NETWORK }
 
-internal const val DEFAULT_PLAYBACK_SPEED = 1f
-internal val PLAYBACK_SPEED_RANGE = .01f..5f
-internal val PLAYBACK_SPEED_PRESETS = listOf(.5f, .75f, DEFAULT_PLAYBACK_SPEED, 1.5f, 2f, 3f)
-
 /** Kept separate from appearance/library preferences; shared with the playback service. */
 class PlaybackPreferences(context: Context) {
     companion object {
@@ -22,18 +18,6 @@ class PlaybackPreferences(context: Context) {
     var quality: StreamQuality
         get() = StreamQuality.entries.firstOrNull { it.level == prefs.getString("quality", "standard") } ?: StreamQuality.STANDARD
         set(value) { prefs.edit().putString("quality", value.level).apply() }
-    var neteaseQuality: StreamQuality
-        get() {
-            val raw = prefs.getString("netease_quality", null) ?: prefs.getString("quality", StreamQuality.STANDARD.level)
-            return StreamQuality.entries.firstOrNull { it.level == raw } ?: StreamQuality.STANDARD
-        }
-        set(value) { prefs.edit().putString("netease_quality", value.level).putString("quality", value.level).apply() }
-    var qqQuality: StreamQuality
-        get() = StreamQuality.entries.firstOrNull { it.level == prefs.getString("qq_quality", StreamQuality.STANDARD.level) }
-            ?: StreamQuality.STANDARD
-        set(value) { prefs.edit().putString("qq_quality", value.level).apply() }
-
-    fun defaultQualityFor(isQq: Boolean): StreamQuality = if (isQq) qqQuality else neteaseQuality
     /** Maximum stream quality allowed on metered (cellular) networks; null means follow [quality]. */
     var cellularQuality: StreamQuality?
         get() {
@@ -66,23 +50,9 @@ class PlaybackPreferences(context: Context) {
     var pronunciation: Boolean
         get() = prefs.getBoolean("pronunciation", true)
         set(value) { prefs.edit().putBoolean("pronunciation", value).apply() }
-    internal var bluetoothLyricsEnabled: Boolean
-        get() = prefs.getBoolean("bluetooth_lyrics_enabled", false)
-        set(value) { prefs.edit().putBoolean("bluetooth_lyrics_enabled", value).apply() }
-    val speed: Float
-        get() = prefs.getFloat("speed", DEFAULT_PLAYBACK_SPEED)
-            .takeIf { it in PLAYBACK_SPEED_RANGE } ?: DEFAULT_PLAYBACK_SPEED
-    internal val customSpeed: Float
-        get() = prefs.getFloat("custom_speed", DEFAULT_PLAYBACK_SPEED)
-            .takeIf { it in PLAYBACK_SPEED_RANGE } ?: DEFAULT_PLAYBACK_SPEED
-    internal val usesCustomSpeed: Boolean
-        get() = prefs.getBoolean("use_custom_speed", speed !in PLAYBACK_SPEED_PRESETS)
-
-    internal fun setSpeed(value: Float, custom: Boolean) {
-        prefs.edit().putFloat("speed", value).putBoolean("use_custom_speed", custom).apply {
-            if (custom) putFloat("custom_speed", value)
-        }.apply()
-    }
+    var speed: Float
+        get() = prefs.getFloat("speed", 1f).coerceIn(.5f, 3f)
+        set(value) { prefs.edit().putFloat("speed", value.coerceIn(.5f, 3f)).apply() }
     var sleepDeadline: Long
         get() = if (prefs.getInt("sleepBootCount", -2) == bootCount) prefs.getLong("sleepDeadline", 0L) else 0L
         set(value) { prefs.edit().putLong("sleepDeadline", value).putInt("sleepBootCount", bootCount).apply() }
@@ -97,15 +67,4 @@ data class CloudQuality(val quality: StreamQuality, val audio: AudioDetails)
 data class DownloadSource(val url: String, val codec: String, val quality: StreamQuality)
 object PlaybackStreams {
     val records = java.util.concurrent.ConcurrentHashMap<Long, StreamInfo>()
-    val qqRecords = java.util.concurrent.ConcurrentHashMap<String, StreamInfo>()
-
-    fun forSong(song: btm.m.auraplayer.data.Song): StreamInfo? =
-        if (song.provider == btm.m.auraplayer.data.PROVIDER_QQ) {
-            val mid = song.uri.substringAfter("aura://qqmusic/", "").substringBefore('?').trim('/')
-            if (mid.isNotEmpty()) qqRecords[mid] else null
-        } else if (song.cloud) {
-            records[song.id]
-        } else {
-            null
-        }
 }

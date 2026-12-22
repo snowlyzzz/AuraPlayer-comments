@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +51,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,25 +65,21 @@ import btm.m.auraplayer.ui.player.PlayerNavigationGeometry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ToolbarPosition
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.SelectAll
-import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import ui.feice.mochi.basic.MochiButton
-import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.Text as MochiText
-import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 fun LlmRawOutputHistoryPage(
@@ -241,11 +241,11 @@ fun LlmRawOutputHistoryPage(
                 exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .9f),
             ) {
                 Row {
-                    MochiToolbarIconButton(
-                        icon = MiuixIcons.Symbol.Download.toImageVector(),
+                    GlassToolbarIconButton(
+                        icon = MiuixIcons.Regular.Download,
                         description = tr("llm_raw_history_export_zip", "导出为 ZIP"),
                         onClick = {
-                            if (busy) return@MochiToolbarIconButton
+                            if (busy) return@GlassToolbarIconButton
                             if (filteredEntries.isEmpty()) {
                                 Toast.makeText(
                                     context,
@@ -302,7 +302,7 @@ fun LlmRawOutputHistoryPage(
                                 },
                             ) {
                                 Icon(
-                                    MiuixIcons.Symbol.SelectAll.toImageVector(),
+                                    MiuixIcons.Regular.SelectAll,
                                     tr("llm_cache_select_all", "全选"),
                                     Modifier.size(26.4.dp),
                                 )
@@ -316,7 +316,7 @@ fun LlmRawOutputHistoryPage(
                                 },
                             ) {
                                 Icon(
-                                    MiuixIcons.Symbol.Download.toImageVector(),
+                                    MiuixIcons.Regular.Download,
                                     tr("export", "导出"),
                                     Modifier.size(26.4.dp),
                                 )
@@ -326,7 +326,7 @@ fun LlmRawOutputHistoryPage(
                                 onClick = { confirmBatchDelete = true },
                             ) {
                                 Icon(
-                                    MiuixIcons.Symbol.Delete.toImageVector(),
+                                    MiuixIcons.Regular.Delete,
                                     tr("delete", "删除"),
                                     Modifier.size(26.4.dp),
                                     tint = if (selectedIds.isNotEmpty() && !busy) {
@@ -338,7 +338,7 @@ fun LlmRawOutputHistoryPage(
                             }
                             IconButton(onClick = ::closeSelection) {
                                 Icon(
-                                    MiuixIcons.Symbol.Close1.toImageVector(),
+                                    MiuixIcons.Regular.Close,
                                     tr("close", "关闭"),
                                     Modifier.size(26.4.dp),
                                 )
@@ -364,7 +364,7 @@ fun LlmRawOutputHistoryPage(
             item("llm_raw_history_usage_card") {
                 SeamlessCard(
                     Modifier.fillMaxWidth(),
-                    cornerRadius = 26.dp,
+                    cornerRadius = 22.5.dp,
                     insideMargin = PaddingValues(0.dp),
                 ) {
                     val countSummary = tr("llm_raw_history_summary", "已记录 %d 次 · %s")
@@ -387,7 +387,7 @@ fun LlmRawOutputHistoryPage(
                 item("llm_raw_history_empty_card") {
                     SeamlessCard(
                         Modifier.fillMaxWidth(),
-                        cornerRadius = 26.dp,
+                        cornerRadius = 22.5.dp,
                         insideMargin = PaddingValues(0.dp),
                     ) {
                         Text(
@@ -418,7 +418,7 @@ fun LlmRawOutputHistoryPage(
                         .ifBlank { tr("llm_raw_history_empty_body", "（空响应）") }
                     SeamlessCard(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 26.dp,
+                        cornerRadius = 22.5.dp,
                         insideMargin = PaddingValues(16.dp),
                         showIndication = true,
                         onClick = {
@@ -481,56 +481,77 @@ fun LlmRawOutputHistoryPage(
         }
     }
 
-    AuraConfirmationDialog(
+    WindowDialog(
         show = confirmClearAll,
         title = tr("llm_raw_history_clear_title", "清除全部历史输出"),
         summary = tr(
             "llm_raw_history_clear_summary",
             "确定清除全部 %d 条历史输出记录（%s）吗？此操作无法撤销。",
         ).format(entries.size, formatLlmCacheBytes(totalBytes)),
+        titleTextAlign = TextAlign.Start,
+        summaryTextAlign = TextAlign.Start,
         onDismissRequest = { confirmClearAll = false },
-        confirmLabel = tr("clear", "清除"),
-        destructive = true,
-        onConfirm = {
-            confirmClearAll = false
-            busy = true
-            scope.launch {
-                withContext(Dispatchers.IO) { LlmRawOutputHistoryStore.clear(context.cacheDir) }
-                refreshTick++
-                busy = false
-                Toast.makeText(
-                    context,
-                    tr("llm_raw_history_cleared", "已清除全部历史输出"),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        },
-    )
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassDialogButton(
+                onClick = { confirmClearAll = false },
+                modifier = Modifier.weight(1f),
+            ) { Text(tr("cancel", "取消")) }
+            GlassDialogButton(
+                onClick = {
+                    confirmClearAll = false
+                    busy = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) { LlmRawOutputHistoryStore.clear(context.cacheDir) }
+                        refreshTick++
+                        busy = false
+                        Toast.makeText(
+                            context,
+                            tr("llm_raw_history_cleared", "已清除全部历史输出"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(tr("clear", "清除")) }
+        }
+    }
 
-    AuraConfirmationDialog(
+    WindowDialog(
         show = confirmBatchDelete,
         title = tr("llm_raw_history_batch_delete_title", "删除所选记录？"),
         summary = tr(
             "llm_raw_history_batch_delete_summary",
             "确定删除所选 %d 条 API 历史输出记录吗？此操作无法撤销。",
         ).format(selectedIds.size),
+        titleTextAlign = TextAlign.Start,
+        summaryTextAlign = TextAlign.Start,
         onDismissRequest = { confirmBatchDelete = false },
-        confirmLabel = tr("delete", "删除"),
-        destructive = true,
-        onConfirm = {
-            val toDelete = selectedIds.toSet()
-            confirmBatchDelete = false
-            busy = true
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    LlmRawOutputHistoryStore.deleteEntries(context.cacheDir, toDelete)
-                }
-                refreshTick++
-                busy = false
-                closeSelection()
-            }
-        },
-    )
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassDialogButton(
+                onClick = { confirmBatchDelete = false },
+                modifier = Modifier.weight(1f),
+            ) { Text(tr("cancel", "取消")) }
+            GlassDialogButton(
+                onClick = {
+                    val toDelete = selectedIds.toSet()
+                    confirmBatchDelete = false
+                    busy = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            LlmRawOutputHistoryStore.deleteEntries(context.cacheDir, toDelete)
+                        }
+                        refreshTick++
+                        busy = false
+                        closeSelection()
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(tr("delete", "删除"), color = Color(0xFFD32F2F)) }
+        }
+    }
 
     selectedRecord?.let { record ->
         val dialogTitle = listOf(
@@ -539,27 +560,26 @@ fun LlmRawOutputHistoryPage(
         ).filter { it.isNotBlank() }.joinToString(" · ")
         val dialogSummary = buildRawHistoryMeta(record)
 
-        AuraActionSheet(
-            showCloseButton = true,
+        WindowDialog(
             show = true,
             title = dialogTitle,
             summary = dialogSummary,
-            dismissEnabled = !busy,
-            onDismissRequest = { selectedRecord = null },
+            titleTextAlign = TextAlign.Start,
+            summaryTextAlign = TextAlign.Start,
+            onDismissRequest = { if (!busy) selectedRecord = null },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MochiButton(
+                    GlassDialogButton(
                         onClick = {
                             selectedRecord = null
                             inspectShowFullHttp = false
                             inspectRecord = record
                         },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        style = MochiButtonStyle.Filled,
-                    ) { MochiText(tr("view", "查看")) }
-                    MochiButton(
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text(tr("view", "查看")) }
+                    GlassDialogButton(
                         onClick = {
                             copyToClipboard(
                                 context,
@@ -570,31 +590,26 @@ fun LlmRawOutputHistoryPage(
                             selectedRecord = null
                         },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        style = MochiButtonStyle.Tonal,
-                    ) { MochiText(tr("copy", "复制")) }
+                    ) { Text(tr("copy", "复制")) }
                 }
-                MochiButton(
+                GlassDialogButton(
                     onClick = {
                         exportTarget = record
                         selectedRecord = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("export", "导出")) }
-                MochiButton(
+                ) { Text(tr("export", "导出")) }
+                GlassDialogButton(
                     onClick = {
                         pendingDeleteRecord = record
                         selectedRecord = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("delete", "删除"), color = MochiTheme.colorScheme.error) }
-                MochiButton(
+                ) { Text(tr("delete", "删除"), color = Color(0xFFD32F2F)) }
+                GlassDialogButton(
                     onClick = { selectedRecord = null },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("cancel", "取消")) }
+                ) { Text(tr("cancel", "取消")) }
             }
         }
     }
@@ -613,52 +628,60 @@ fun LlmRawOutputHistoryPage(
         ).filter { it.isNotBlank() }.joinToString(" · ")
         val summary = buildRawHistoryMeta(record)
 
-        AuraActionSheet(
-            showCloseButton = true,
+        WindowDialog(
             show = true,
             title = title,
             summary = summary,
-            initiallyExpanded = true,
+            titleTextAlign = TextAlign.Start,
+            summaryTextAlign = TextAlign.Start,
             onDismissRequest = { inspectRecord = null },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (hasDistinctHttp) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MochiButton(
+                        GlassDialogButton(
                             onClick = { inspectShowFullHttp = false },
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                            style = if (!inspectShowFullHttp) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
-                        ) { MochiText(tr("llm_raw_history_tab_content", "模型输出")) }
-                        MochiButton(
+                            colors = if (!inspectShowFullHttp) {
+                                ButtonDefaults.buttonColorsPrimary()
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                        ) { Text(tr("llm_raw_history_tab_content", "模型输出")) }
+                        GlassDialogButton(
                             onClick = { inspectShowFullHttp = true },
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                            style = if (inspectShowFullHttp) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
-                        ) { MochiText(tr("llm_raw_history_tab_http", "HTTP 原文")) }
+                            colors = if (inspectShowFullHttp) {
+                                ButtonDefaults.buttonColorsPrimary()
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                        ) { Text(tr("llm_raw_history_tab_http", "HTTP 原文")) }
                     }
                 }
                 Box(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 300.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MochiTheme.colorScheme.surfaceVariant)
+                        .background(MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                        .verticalScroll(rememberScrollState())
                         .padding(12.dp),
                 ) {
                     SelectionContainer {
-                        MochiText(
+                        Text(
                             text = displayedText,
-                            style = MochiTheme.textStyles.bodyMedium.copy(
+                            style = MiuixTheme.textStyles.body2.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                             ),
-                            color = MochiTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MochiButton(
+                    GlassDialogButton(
                         onClick = {
                             copyToClipboard(
                                 context,
@@ -668,15 +691,12 @@ fun LlmRawOutputHistoryPage(
                             Toast.makeText(context, tr("copied", "已复制"), Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        style = MochiButtonStyle.Tonal,
-                    ) { MochiText(tr("copy", "复制")) }
-                    MochiButton(
+                    ) { Text(tr("copy", "复制")) }
+                    GlassDialogButton(
                         onClick = { inspectRecord = null },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        style = MochiButtonStyle.Filled,
-                    ) { MochiText(tr("close", "关闭")) }
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text(tr("close", "关闭")) }
                 }
             }
         }
@@ -684,56 +704,65 @@ fun LlmRawOutputHistoryPage(
 
     pendingDeleteRecord?.let { record ->
         val label = record.songTitle.ifBlank { tr("unknown_title", "未命名歌曲") }
-        AuraConfirmationDialog(
+        WindowDialog(
             show = true,
             title = tr("confirm_delete", "确认删除"),
             summary = tr("llm_raw_history_delete_confirm", "确定删除「%s」的这条历史输出记录吗？").format(label),
+            titleTextAlign = TextAlign.Start,
+            summaryTextAlign = TextAlign.Start,
             onDismissRequest = { pendingDeleteRecord = null },
-            confirmLabel = tr("delete", "删除"),
-            destructive = true,
-            onConfirm = {
-                val targetId = record.id
-                pendingDeleteRecord = null
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        LlmRawOutputHistoryStore.deleteEntries(context.cacheDir, listOf(targetId))
-                    }
-                    refreshTick++
-                }
-            },
-        )
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassDialogButton(
+                    onClick = { pendingDeleteRecord = null },
+                    modifier = Modifier.weight(1f),
+                ) { Text(tr("cancel", "取消")) }
+                GlassDialogButton(
+                    onClick = {
+                        val targetId = record.id
+                        pendingDeleteRecord = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                LlmRawOutputHistoryStore.deleteEntries(context.cacheDir, listOf(targetId))
+                            }
+                            refreshTick++
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) { Text(tr("delete", "删除")) }
+            }
+        }
     }
 
     exportTarget?.let { record ->
-        AuraActionSheet(
-            showCloseButton = true,
+        WindowDialog(
             show = true,
             title = tr("llm_raw_history_export_title", "导出原始输出"),
             summary = buildRawHistoryMeta(record),
+            titleTextAlign = TextAlign.Start,
+            summaryTextAlign = TextAlign.Start,
             onDismissRequest = { exportTarget = null },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MochiButton(
+                GlassDialogButton(
                     onClick = {
                         exportTarget = null
                         launchSingleExport(record, LlmRawOutputExportFormat.JSON, jsonExporter)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("llm_export_json", "导出为 JSON")) }
-                MochiButton(
+                ) { Text(tr("llm_export_json", "导出为 JSON")) }
+                GlassDialogButton(
                     onClick = {
                         exportTarget = null
                         launchSingleExport(record, LlmRawOutputExportFormat.TXT, txtExporter)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("llm_export_txt", "导出为 TXT")) }
-                MochiButton(
+                ) { Text(tr("llm_export_txt", "导出为 TXT")) }
+                GlassDialogButton(
                     onClick = { exportTarget = null },
                     modifier = Modifier.fillMaxWidth(),
-                    style = MochiButtonStyle.Tonal,
-                ) { MochiText(tr("cancel", "取消")) }
+                ) { Text(tr("cancel", "取消")) }
             }
         }
     }

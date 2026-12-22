@@ -5,15 +5,31 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,7 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.data.MAX_MANUAL_IMPORT_COUNT
@@ -32,14 +51,10 @@ import btm.m.auraplayer.data.mergeManualAudioSelection
 import btm.m.auraplayer.data.removeManualAudioSelection
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.layout.DialogDefaults
-import ui.feice.mochi.basic.MochiActivityIndicator
-import ui.feice.mochi.basic.MochiButton
-import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiSheetContent
-import ui.feice.mochi.basic.Text as MochiText
-import ui.feice.mochi.list.MochiListRow
-import ui.feice.mochi.theme.MochiTheme
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun AudioScanGroup(model: AuraViewModel, open: (String) -> Unit) {
@@ -82,13 +97,11 @@ internal fun AudioScanGroup(model: AuraViewModel, open: (String) -> Unit) {
     }
 
     Group(tr("scan", "扫描")) {
-        SettingsHighlightItem("audio_blacklist") {
-            Preference(
-                title = tr("blacklist", "黑名单"),
-                summary = if (settings.whitelist) tr("scan_folder_blacklist_paused", "白名单已开启，文件夹黑名单暂不生效")
-                    else tr("blacklist_summary", "黑名单中的文件夹不会在音乐库中显示"),
-            ) { showBlacklist = true }
-        }
+        Preference(
+            title = tr("blacklist", "黑名单"),
+            summary = if (settings.whitelist) tr("scan_folder_blacklist_paused", "白名单已开启，文件夹黑名单暂不生效")
+                else tr("blacklist_summary", "黑名单中的文件夹不会在音乐库中显示"),
+        ) { showBlacklist = true }
         val blockedCount = model.blockedSongs.size
         Preference(
             title = tr("blocked_songs", "已屏蔽的歌曲"),
@@ -149,7 +162,7 @@ internal fun AudioScanGroup(model: AuraViewModel, open: (String) -> Unit) {
     }
 
     if (showBlacklist) {
-        BlacklistSheet(model) { showBlacklist = false }
+        BlacklistDialog(model) { showBlacklist = false }
     }
     if (showFilenameBlockRules) {
         FilenameBlockRulesDialog(settings.filenameBlockRules, onSave = { rules ->
@@ -157,12 +170,12 @@ internal fun AudioScanGroup(model: AuraViewModel, open: (String) -> Unit) {
             showFilenameBlockRules = false
         }, onDismiss = { showFilenameBlockRules = false })
     }
-    ManualImportSongsSheet(
+    ManualImportSongsDialog(
         show = showManualImport,
         model = model,
         onDismiss = { showManualImport = false },
     )
-    RescanModeSheet(
+    RescanModeDialog(
         show = showRescanDialog,
         onFullScan = {
             showRescanDialog = false
@@ -182,8 +195,9 @@ internal fun AudioScanGroup(model: AuraViewModel, open: (String) -> Unit) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ManualImportSongsSheet(
+private fun ManualImportSongsDialog(
     show: Boolean,
     model: AuraViewModel,
     onDismiss: () -> Unit,
@@ -193,6 +207,7 @@ private fun ManualImportSongsSheet(
     val importStore = remember(context) { ManualImportStore(context) }
 
     var selectedDrafts by remember { mutableStateOf<List<ManualAudioDraft>>(emptyList()) }
+    var expanded by remember { mutableStateOf(false) }
     var readingSelection by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -204,16 +219,14 @@ private fun ManualImportSongsSheet(
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         readingSelection = true
         scope.launch {
-            val (merged, skipped) = try {
-                mergeManualAudioSelection(
-                    existing = selectedDrafts,
-                    incoming = importStore.inspectPickedUris(uris),
-                    maxCount = MAX_MANUAL_IMPORT_COUNT,
-                )
-            } finally {
-                readingSelection = false
-            }
+            val inspected = importStore.inspectPickedUris(uris)
+            val (merged, skipped) = mergeManualAudioSelection(
+                existing = selectedDrafts,
+                incoming = inspected,
+                maxCount = MAX_MANUAL_IMPORT_COUNT,
+            )
             selectedDrafts = merged
+            readingSelection = false
             if (skipped > 0) {
                 Toast.makeText(
                     context,
@@ -227,51 +240,186 @@ private fun ManualImportSongsSheet(
         }
     }
 
-    val busy = readingSelection || importing
-    AuraMochiSheet(
+    WindowDialog(
         show = show,
-        onDismissRequest = onDismiss,
-        dismissEnabled = !importing && !showClearConfirm && pendingDelete == null,
+        title = tr("manual_import_songs", "手动导入歌曲"),
+        titleTextAlign = TextAlign.Start,
+        onDismissRequest = {
+            if (!importing) {
+                expanded = false
+                onDismiss()
+            }
+        },
     ) {
-        AuraMochiSheetHeader(
-            title = tr("manual_import_songs", "手动导入歌曲"),
-            onClose = onDismiss,
-            onConfirm = null,
-            closeEnabled = !importing && !showClearConfirm && pendingDelete == null,
-        )
-        AuraMochiSheetContent(
-            modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = DialogDefaults.MaxWidth),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val surfaceTint = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        val previewModifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(surfaceTint)
+            .let { base ->
+                if (selectedDrafts.isNotEmpty()) {
+                    base.clickable { expanded = !expanded }
+                } else {
+                    base
+                }
+            }
+            .padding(12.dp)
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
         ) {
-            MochiText(
-                text = tr("manual_import_hint", "点击下方按钮选择音频文件导入，允许多选，最多选择20个文件"),
-                style = MochiTheme.textStyles.bodyMedium,
-                color = MochiTheme.colorScheme.onSurfaceVariant,
+            Box(
+                modifier = previewModifier,
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                when {
+                    selectedDrafts.isEmpty() -> {
+                        Text(
+                            text = if (readingSelection) {
+                                tr("reading_audio_files", "正在读取音频信息…")
+                            } else {
+                                tr("not_imported", "未导入")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Start,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+
+                    else -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                selectedDrafts.forEach { item ->
+                                    Artwork(
+                                        uri = item.artwork,
+                                        modifier = Modifier.size(48.dp),
+                                        cornerRadius = 10.dp,
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = expanded,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp),
+                                    horizontalAlignment = Alignment.Start,
+                                ) {
+                                    HorizontalDivider(
+                                        color = MiuixTheme.colorScheme.dividerLine,
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 220.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(top = 6.dp),
+                                        horizontalAlignment = Alignment.Start,
+                                    ) {
+                                        selectedDrafts.forEachIndexed { index, item ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .combinedClickable(
+                                                        onClick = { expanded = false },
+                                                        onLongClick = { pendingDelete = item },
+                                                    )
+                                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Artwork(
+                                                    uri = item.artwork,
+                                                    modifier = Modifier.size(32.dp),
+                                                    cornerRadius = 7.dp,
+                                                )
+                                                Text(
+                                                    text = item.fileName,
+                                                    modifier = Modifier.weight(1f),
+                                                    textAlign = TextAlign.Start,
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MiuixTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                            if (index < selectedDrafts.lastIndex) {
+                                                HorizontalDivider(
+                                                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.45f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = tr(
+                    "manual_import_hint",
+                    "点击下方按钮选择音频文件导入，允许多选，最多选择20个文件",
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Start,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MochiButton(
-                    onClick = { multiAudioPicker.launch(arrayOf("audio/*", "application/ogg")) },
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        multiAudioPicker.launch(arrayOf("audio/*", "application/ogg"))
+                    },
                     modifier = Modifier.weight(1f),
-                    enabled = !busy && selectedDrafts.size < MAX_MANUAL_IMPORT_COUNT,
-                    style = MochiButtonStyle.Tonal,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                ) { MochiText(tr("select_files", "选择文件")) }
-                MochiButton(
+                    enabled = !readingSelection && !importing && selectedDrafts.size < MAX_MANUAL_IMPORT_COUNT,
+                ) {
+                    Text(tr("select_files", "选择文件"))
+                }
+                GlassDialogButton(
                     onClick = { showClearConfirm = true },
                     modifier = Modifier.weight(1f),
-                    enabled = !busy && selectedDrafts.isNotEmpty(),
-                    style = MochiButtonStyle.Tonal,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                ) { MochiText(tr("clear", "清除")) }
+                    enabled = selectedDrafts.isNotEmpty() && !importing,
+                ) {
+                    Text(tr("clear", "清除"))
+                }
             }
-            MochiButton(
+
+            Spacer(Modifier.height(10.dp))
+
+            GlassDialogButton(
                 onClick = {
                     val drafts = selectedDrafts
-                    if (busy || drafts.isEmpty()) return@MochiButton
+                    if (drafts.isEmpty()) return@GlassDialogButton
                     importing = true
                     model.importManualSongs(drafts) { importedCount ->
                         importing = false
                         selectedDrafts = emptyList()
+                        expanded = false
                         Toast.makeText(
                             context,
                             tr("manual_import_done", "已导入 %d 首歌曲").format(importedCount),
@@ -281,105 +429,159 @@ private fun ManualImportSongsSheet(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && selectedDrafts.isNotEmpty(),
+                enabled = selectedDrafts.isNotEmpty() && !importing && !readingSelection,
+                colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
-                MochiText(if (importing) tr("importing", "正在导入…") else tr("import_action", "导入"))
-            }
-            if (busy) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MochiActivityIndicator()
-                    MochiText(
-                        text = if (readingSelection) {
-                            tr("reading_audio_files", "正在读取音频信息…")
-                        } else {
-                            tr("importing", "正在导入…")
-                        },
-                        style = MochiTheme.textStyles.bodyMedium,
-                        color = MochiTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (selectedDrafts.isEmpty()) {
-                MochiText(
-                    tr("not_imported", "未导入"),
-                    style = MochiTheme.textStyles.bodyMedium,
-                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    if (importing) {
+                        tr("importing", "正在导入…")
+                    } else {
+                        tr("import_action", "导入")
+                    },
                 )
             }
-            if (selectedDrafts.isNotEmpty()) {
-                AuraSheetListCard {
-                    for (item in selectedDrafts) key(item.uri) {
-                        MochiSheetListRow(
-                            title = item.fileName,
-                            leadingSize = 36.dp,
-                            leading = { Artwork(item.artwork, Modifier.fillMaxSize(), cornerRadius = 7.dp) },
-                            trailing = {
-                                MochiButton(
-                                    onClick = { pendingDelete = item },
-                                    enabled = !busy,
-                                    style = MochiButtonStyle.Text,
-                                    minHeight = 40.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { MochiText(tr("remove", "移除")) }
-                            },
-                        )
+
+            Spacer(Modifier.height(10.dp))
+
+            GlassDialogButton(
+                onClick = {
+                    if (!importing) {
+                        expanded = false
+                        onDismiss()
                     }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !importing,
+            ) {
+                Text(tr("cancel", "取消"))
+            }
+        }
+    }
+
+    WindowDialog(
+        show = showClearConfirm,
+        title = tr("clear_selected_files_title", "确认清除"),
+        summary = tr(
+            "clear_selected_files_summary",
+            "确定要清除当前已选择的 %d 个音频文件吗？",
+        ).format(selectedDrafts.size),
+        titleTextAlign = TextAlign.Start,
+        summaryTextAlign = TextAlign.Start,
+        onDismissRequest = { showClearConfirm = false },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                text = tr("clear_selected_files_note", "此操作仅清空本次待导入选择列表，不会删除本地音频文件。"),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Start,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = { showClearConfirm = false },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(tr("cancel", "取消"))
+                }
+                GlassDialogButton(
+                    onClick = {
+                        selectedDrafts = emptyList()
+                        expanded = false
+                        showClearConfirm = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(tr("clear", "清除"))
                 }
             }
         }
-        AuraConfirmationDialog(
-            show = show && showClearConfirm,
-            title = tr("clear_selected_files_title", "确认清除"),
-            summary = tr("clear_selected_files_summary", "确定要清除当前已选择的 %d 个音频文件吗？")
-                .format(selectedDrafts.size) + "\n" +
-                tr("clear_selected_files_note", "此操作仅清空本次待导入选择列表，不会删除本地音频文件。"),
-            confirmLabel = tr("clear", "清除"),
-            onDismissRequest = { showClearConfirm = false },
-            destructive = true,
+    }
+
+    val targetDelete = pendingDelete
+    WindowDialog(
+        show = targetDelete != null,
+        title = tr("remove_selected_audio_title", "删除已选文件"),
+        summary = tr(
+            "remove_selected_audio_summary",
+            "确定要从待导入列表中移除「%s」吗？",
+        ).format(targetDelete?.fileName.orEmpty()),
+        titleTextAlign = TextAlign.Start,
+        summaryTextAlign = TextAlign.Start,
+        onDismissRequest = { pendingDelete = null },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            selectedDrafts = emptyList()
-        }
-        val targetDelete = pendingDelete
-        AuraConfirmationDialog(
-            show = show && targetDelete != null,
-            title = tr("remove_selected_audio_title", "删除已选文件"),
-            summary = tr("remove_selected_audio_summary", "确定要从待导入列表中移除「%s」吗？")
-                .format(targetDelete?.fileName.orEmpty()),
-            confirmLabel = tr("remove", "移除"),
-            onDismissRequest = { pendingDelete = null },
-            destructive = true,
-        ) {
-            if (targetDelete != null) {
-                selectedDrafts = removeManualAudioSelection(selectedDrafts, targetDelete.uri)
+            GlassDialogButton(
+                onClick = { pendingDelete = null },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(tr("cancel", "取消"))
+            }
+            GlassDialogButton(
+                onClick = {
+                    val toRemove = targetDelete
+                    if (toRemove != null) {
+                        val updated = removeManualAudioSelection(selectedDrafts, toRemove.uri)
+                        selectedDrafts = updated
+                        if (updated.isEmpty()) expanded = false
+                    }
+                    pendingDelete = null
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(tr("delete", "删除"))
             }
         }
     }
 }
 
 @Composable
-private fun RescanModeSheet(
+private fun RescanModeDialog(
     show: Boolean,
     onFullScan: () -> Unit,
     onPartialScan: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AuraActionSheet(
+    WindowDialog(
         show = show,
         title = tr("select_scan_mode", "选择扫描方式"),
+        titleTextAlign = TextAlign.Start,
         onDismissRequest = onDismiss,
-        showCloseButton = true,
     ) {
-        AuraSheetListCard {
-            MochiSheetListRow(
-                title = tr("full_scan", "全盘扫描"),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GlassDialogButton(
                 onClick = onFullScan,
-            )
-            MochiSheetListRow(
-                title = tr("partial_scan", "部分扫描"),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(tr("full_scan", "全盘扫描"))
+            }
+            Spacer(Modifier.height(10.dp))
+            GlassDialogButton(
                 onClick = onPartialScan,
-            )
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr("partial_scan", "部分扫描"))
+            }
+            Spacer(Modifier.height(10.dp))
+            GlassDialogButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr("cancel", "取消"))
+            }
         }
     }
 }

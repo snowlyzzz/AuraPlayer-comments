@@ -39,7 +39,7 @@ internal class OfficialNeteaseClient(
     }
 
     private fun playlistKey(id: String) = "official/" + CloudMetadataCache.digest(webOrigin + "\n" + cookie()) + "/playlist/$id"
-    fun invalidatePlaylist(id: Long) { metadataCache?.remove(playlistKey(id.toString())) }
+    fun invalidatePlaylist(id: Long) { metadataCache?.removePrefix(playlistKey(id.toString())) }
     fun request(path: String, values: Map<String, String>, authenticated: Boolean): JSONObject {
         fun value(key: String, fallback: String = "") = values[key] ?: fallback
         return when (path.trim('/')) {
@@ -73,35 +73,8 @@ internal class OfficialNeteaseClient(
             "personal_fm" -> call("/api/v1/radio/get", JSONObject(), authenticated)
             "personalized/playlist" -> call("/api/personalized/playlist", JSONObject().put("limit", value("limit", "30")).put("offset", value("offset", "0")), authenticated = false)
             "login/status" -> call("/api/w/nuser/account/get", JSONObject(), authenticated)
-            "vip/info/v2" -> call(
-                "/api/music-vip-membership/client/vip/info",
-                JSONObject().apply { value("uid").takeIf { it.isNotBlank() }?.let { put("userId", it) } },
-                authenticated,
-            )
-            "vip/info" -> call(
-                "/api/music-vip-membership/front/vip/info",
-                JSONObject().apply { value("uid").takeIf { it.isNotBlank() }?.let { put("userId", it) } },
-                authenticated,
-            )
-            "digitalAlbum/purchased" -> call(
-                "/api/digitalAlbum/purchased",
-                JSONObject()
-                    .put("limit", value("limit", "30").toIntOrNull() ?: 30)
-                    .put("offset", value("offset", "0").toIntOrNull() ?: 0)
-                    .put("total", true),
-                authenticated,
-            )
-            "song/purchased" -> call(
-                "/api/single/mybought/song/list",
-                JSONObject()
-                    .put("limit", value("limit", "20").toIntOrNull() ?: 20)
-                    .put("offset", value("offset", "0").toIntOrNull() ?: 0),
-                authenticated,
-            )
             "user/playlist" -> call("/api/user/playlist", JSONObject().put("uid", value("uid"))
                 .put("limit", value("limit", "100")).put("offset", value("offset", "0")).put("includeVideo", true), authenticated)
-            "user/cloud" -> call("/api/v1/cloud/get", JSONObject()
-                .put("limit", value("limit", "50")).put("offset", value("offset", "0")), authenticated)
             "cloudsearch" -> call("/api/cloudsearch/pc", JSONObject().put("s", value("keywords")).put("type", value("type", "1").toInt())
                 .put("limit", value("limit", "50")).put("offset", value("offset", "0")).put("total", true), authenticated)
             "search" -> call("/api/search/voice/get", JSONObject().put("keyword", value("keywords")).put("scene", "normal")
@@ -220,24 +193,14 @@ internal class OfficialNeteaseClient(
             "likelist" -> call("/api/song/like/get", JSONObject().put("uid", value("uid")), authenticated)
             "like" -> call("/api/radio/like", JSONObject().put("trackId", value("id")).put("like", value("like") == "true").put("alg", "itembased").put("time", "3"), authenticated)
             "playlist/tracks" -> {
-                val op = value("op", "add")
                 val tracks = value("tracks").split(',').filter(String::isNotBlank)
-                fun manipulate(ids: List<String>) = call("/api/playlist/manipulate/tracks", JSONObject()
-                    .put("op", op).put("pid", value("pid"))
+                fun add(ids: List<String>) = call("/api/playlist/manipulate/tracks", JSONObject()
+                    .put("op", value("op", "add")).put("pid", value("pid"))
                     .put("trackIds", JSONArray(ids).toString()).put("imme", "true"), authenticated)
-                try { manipulate(tracks) } catch (e: CloudApiException) {
-                    if (op == "add" && e.status == 512) manipulate(tracks + tracks) else throw e
+                try { add(tracks) } catch (e: CloudApiException) {
+                    if (e.status == 512) add(tracks + tracks) else throw e
                 }
             }
-            "playlist/detail" -> call("/api/v6/playlist/detail", JSONObject().put("id", value("id")).put("n", 0).put("s", 0), authenticated)
-            "song/order/update" -> call(
-                "/api/playlist/manipulate/tracks",
-                JSONObject()
-                    .put("op", "update")
-                    .put("pid", value("pid"))
-                    .put("trackIds", value("ids")),
-                authenticated,
-            )
             "album/sublist" -> call("/api/album/sublist", JSONObject().put("limit", value("limit", "25")).put("offset", value("offset", "0")).put("total", true), authenticated)
             "album/newest" -> call("/api/discovery/newAlbum", JSONObject(), authenticated = false, eapi = true)
             "album/new" -> call(
@@ -311,19 +274,7 @@ internal class OfficialNeteaseClient(
             "song/detail" -> call("/api/v3/song/detail", JSONObject().put("c", JSONArray().apply {
                 value("ids").split(',').mapNotNull(String::toLongOrNull).forEach { put(JSONObject().put("id", it)) }
             }.toString()), authenticated)
-            "song/music/detail" -> {
-                val songId = value("id")
-                val eapiResp = runCatching {
-                    call("/api/song/music/detail/get", JSONObject().put("songId", songId), authenticated, eapi = true)
-                }.getOrNull()
-                if (eapiResp != null && NeteaseApi.hasQualityDetails(eapiResp)) {
-                    eapiResp
-                } else {
-                    runCatching {
-                        call("/api/song/music/detail/get", JSONObject().put("songId", songId), authenticated, eapi = false)
-                    }.getOrNull() ?: eapiResp ?: throw IOException("UNAVAILABLE_SONG")
-                }
-            }
+            "song/music/detail" -> call("/api/song/music/detail/get", JSONObject().put("songId", value("id")), authenticated)
             "lyric/new" -> call("/api/song/lyric/v1", JSONObject().put("id", value("id"))
                 .put("cp", false).put("lv", 0).put("kv", 0).put("tv", 0).put("rv", 0)
                 .put("yv", 0).put("ytv", 0).put("yrv", 0), authenticated, eapi = true)
@@ -422,29 +373,6 @@ internal class OfficialNeteaseClient(
         osxClient: Boolean = false,
         originOverride: String? = null,
     ): JSONObject {
-        val request = buildRequest(path, data, authenticated, eapi, androidClient, osxClient, originOverride)
-        client.newCall(request).execute().use { response ->
-            val json = response.readNeteaseJson()
-            if (path == "/api/w/login/cellphone") {
-                json.put("cookie", response.headers("Set-Cookie").mapNotNull { Cookie.parse(response.request.url, it) }
-                    .joinToString("; ") { "${it.name}=${it.value}" })
-            }
-            return json
-        }
-    }
-
-    internal fun buildCloudUploadRequest(path: String, data: JSONObject, eapi: Boolean): Request =
-        buildRequest(path, data, authenticated = true, eapi = eapi)
-
-    private fun buildRequest(
-        path: String,
-        data: JSONObject,
-        authenticated: Boolean,
-        eapi: Boolean,
-        androidClient: Boolean = false,
-        osxClient: Boolean = false,
-        originOverride: String? = null,
-    ): Request {
         val cookies = parseSessionCookies(authenticated)
         val csrf = cookies["__csrf"].orEmpty()
         val clientOs = when {
@@ -498,20 +426,23 @@ internal class OfficialNeteaseClient(
             put("channel", clientChannel)
             put("deviceId", deviceId)
         }
-        return Request.Builder().url(origin + path.replaceFirst("/api/", if (eapi) "/eapi/" else "/weapi/"))
+        val request = Request.Builder().url(origin + path.replaceFirst("/api/", if (eapi) "/eapi/" else "/weapi/"))
             .header("Referer", "https://music.163.com/")
             .header("User-Agent", userAgent)
             .header("Cookie", cookieMap.entries.joinToString("; ") { "${it.key}=${it.value}" })
             .post(FormBody.Builder().apply { body.forEach { (k, v) -> add(k, v) } }.build()).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw CloudApiException(response.code, "HTTP ${response.code}")
+            val json = try { JSONObject(response.body?.string().orEmpty()) } catch (_: Exception) { throw IOException("INVALID_RESPONSE") }
+            val code = json.optInt("code", 200)
+            if (code != 200) throw CloudApiException(code, json.optString("message", "API $code"))
+            if (path == "/api/w/login/cellphone") {
+                json.put("cookie", response.headers("Set-Cookie").mapNotNull { Cookie.parse(response.request.url, it) }
+                    .joinToString("; ") { "${it.name}=${it.value}" })
+            }
+            return json
+        }
     }
-}
-
-internal fun Response.readNeteaseJson(): JSONObject {
-    if (!isSuccessful) throw CloudApiException(code, "HTTP $code")
-    val json = try { JSONObject(body?.string().orEmpty()) } catch (e: org.json.JSONException) { throw IOException("INVALID_RESPONSE", e) }
-    val status = json.optInt("code", 200)
-    if (status != 200) throw CloudApiException(status, json.optString("message", json.optString("msg", "API $status")))
-    return json
 }
 
 internal object NeteaseCrypto {

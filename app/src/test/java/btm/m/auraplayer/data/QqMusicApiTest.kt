@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
@@ -56,38 +55,6 @@ class QqMusicApiTest {
     }
 
     @Test
-    fun customChartUsesThePublishedPeriodAndAdvancesPastUnplayableRows() = runBlocking {
-        reply("""{"result":100,"data":[{"title":"巅峰榜","list":[{"topId":26,"label":"热歌榜","period":"2026-12-07","picUrl":"http://example.test/chart.jpg"}]}]}""")
-        val chart = customApi.charts().single().charts.single()
-        assertEquals(PROVIDER_QQ, chart.playlist.provider)
-        assertEquals("https://example.test/chart.jpg", chart.playlist.artwork)
-        assertEquals("/top/category?showDetail=1", server.takeRequest().path)
-
-        val rows = org.json.JSONArray().put(JSONObject().put("songid", 1))
-        repeat(49) { rows.put(JSONObject().put("songid", it + 2).put("songmid", "mid$it")) }
-        reply(JSONObject().put("result", 100).put("data", JSONObject().put("list", rows).put("total", 51)).toString())
-        val page = customApi.chartSongs(chart.playlist.id, chart.period, 0, false)
-        assertEquals(49, page.items.size)
-        assertEquals(50, page.nextOffset)
-        assertTrue(page.hasMore)
-        assertEquals("/top?id=26&period=2026-12-07&pageNo=1&pageSize=50", server.takeRequest().path)
-
-        reply("""{"result":100,"data":{"total":51,"list":[{"songid":51,"songmid":"last"}]}}""")
-        val last = customApi.chartSongs(chart.playlist.id, chart.period, page.nextOffset, false)
-        assertEquals(51L, last.items.single().id)
-        assertFalse(last.hasMore)
-        assertEquals("/top?id=26&period=2026-12-07&pageNo=2&pageSize=50", server.takeRequest().path)
-    }
-
-    @Test
-    fun artistCreditsKeepTheirMidWhileReadingOlderSnapshots() {
-        val previous = decodeSongArtists("""[{"id":4558,"name":"周杰伦","artwork":""}]""").single()
-        assertEquals("", previous.remoteId)
-        val artist = previous.copy(remoteId = "0025NhlN2yWrP4")
-        assertEquals(artist, decodeSongArtists(encodeSongArtists(listOf(artist))).single())
-    }
-
-    @Test
     fun customResolveRejectsEmptyUrl() {
         reply("""{"result":100,"data":""}""")
         try {
@@ -96,24 +63,6 @@ class QqMusicApiTest {
         } catch (expected: IOException) {
             assertEquals("UNAVAILABLE_SONG", expected.message)
         }
-    }
-
-    @Test
-    fun officialLyricSearchFiltersTitleOnlyMatchesAndKeepsPaging() {
-        reply("""{"code":0,"req_1":{"code":0,"data":{"meta":{"sum":30,"nextpage":2},"body":{"song":{"list":[
-            {"id":88,"mid":"003Song","name":"Title only","lyric":""},
-            {"id":89,"mid":"004Song","name":"Lyric match","lyric":"Waiting for the sunrise"}
-        ]}}}}}""")
-        val page = official.search("sunrise", 0, 30, customApi::parseSongs, lyrics = true)
-        assertEquals(89L, page.items.single().id)
-        assertEquals(1, page.nextOffset)
-        assertTrue(page.hasMore)
-        val request = server.takeRequest()
-        val body = JSONObject(request.body.readUtf8())
-        assertNull(request.getHeader("Cookie"))
-        assertFalse(body.has("comm"))
-        val params = body.getJSONObject("req_1").getJSONObject("param")
-        assertEquals(7, params.getInt("search_type"))
     }
 
     @Test
@@ -148,47 +97,6 @@ class QqMusicApiTest {
         assertEquals("https://isure.stream.qqmusic.qq.com/C400003Song.m4a?vkey=xyz", url)
         val vkeyBody = JSONObject(server.takeRequest().body.readUtf8())
         assertEquals("987654", vkeyBody.getJSONObject("req_0").getJSONObject("param").getString("guid"))
-    }
-
-    @Test
-    fun officialPlaylistUsesReportedTotalAndAdvancesByRawRows() {
-        val rows = JSONArray().put(JSONObject().put("id", 1))
-        for (id in 2..100) rows.put(JSONObject().put("id", id).put("mid", "mid$id"))
-        val data = JSONObject().put("total_song_num", 101).put("hasmore", 1).put("songlist", rows)
-        reply(JSONObject().put("req_0", JSONObject().put("code", 0).put("data", data)).toString())
-
-        val first = official.playlistSongs(42, 0, customApi::parseSongs)
-        assertEquals((2L..100L).toList(), first.items.map { it.id })
-        assertEquals(100, first.nextOffset)
-        assertEquals(101, first.total)
-        assertTrue(first.hasMore)
-        val firstRequest = JSONObject(server.takeRequest().body.readUtf8()).getJSONObject("req_0").getJSONObject("param")
-        assertEquals(0, firstRequest.getInt("song_begin"))
-        assertEquals(100, firstRequest.getInt("song_num"))
-
-        reply("""{"req_0":{"code":0,"data":{"total_song_num":101,"hasmore":0,"songlist":[{"id":101,"mid":"mid101"}]}}}""")
-        val last = official.playlistSongs(42, first.nextOffset, customApi::parseSongs)
-        assertEquals(101L, last.items.single().id)
-        assertEquals(101, last.nextOffset)
-        assertEquals(101, last.total)
-        assertFalse(last.hasMore)
-        val lastRequest = JSONObject(server.takeRequest().body.readUtf8()).getJSONObject("req_0").getJSONObject("param")
-        assertEquals(100, lastRequest.getInt("song_begin"))
-    }
-
-    @Test
-    fun officialPlaylistFallbackRequestsTheSameOffset() {
-        reply("""{"req_0":{"code":1}}""")
-        reply("""{"code":0,"cdlist":[{"total_song_num":101,"songlist":[{"id":101,"mid":"mid101"}]}]}""")
-
-        val page = official.playlistSongs(42, 100, customApi::parseSongs)
-        assertEquals(101L, page.items.single().id)
-        assertEquals(101, page.total)
-        assertFalse(page.hasMore)
-        server.takeRequest()
-        val fallback = server.takeRequest().requestUrl!!
-        assertEquals("100", fallback.queryParameter("song_begin"))
-        assertEquals("100", fallback.queryParameter("song_num"))
     }
 
     @Test
@@ -266,44 +174,5 @@ class QqMusicApiTest {
         assertEquals(ArtistReleaseCategory.ALBUM, classifyArtistRelease(officialAlbums.items[0].copy(tracks = officialTracks)).category)
         val songListBody = JSONObject(server.takeRequest().body.readUtf8())
         assertEquals("GetAlbumSongList", songListBody.getJSONObject("req_0").getString("method"))
-    }
-
-    @Test
-    fun officialAndCustomFetchQualitiesAndResolveRequestedTier() = runBlocking {
-        reply("""{"code":0,"songinfo":{"code":0,"data":{"track_info":{"mid":"003Song","interval":240,"file":{"media_mid":"003Media","size_128mp3":3840000,"size_192ogg":5760000,"size_320mp3":9600000,"size_flac":28800000,"size_hires":72000000,"size_new":[90000000,60000000,75000000]}}}}}""")
-        val officialQualities = official.qualityDetails("003Song")
-        assertEquals(
-            listOf(
-                btm.m.auraplayer.playback.StreamQuality.STANDARD,
-                btm.m.auraplayer.playback.StreamQuality.HIGHER,
-                btm.m.auraplayer.playback.StreamQuality.HIGH,
-                btm.m.auraplayer.playback.StreamQuality.LOSSLESS,
-                btm.m.auraplayer.playback.StreamQuality.HIRES,
-                btm.m.auraplayer.playback.StreamQuality.SPATIAL,
-                btm.m.auraplayer.playback.StreamQuality.VIVID,
-                btm.m.auraplayer.playback.StreamQuality.MASTER,
-            ),
-            officialQualities.map { it.quality },
-        )
-        val detailBody = JSONObject(server.takeRequest().body.readUtf8())
-        assertEquals("get_song_detail_yqq", detailBody.getJSONObject("songinfo").getString("method"))
-
-        reply("""{"code":0,"req_0":{"data":{"sip":["http://isure.stream.qqmusic.qq.com/"],"midurlinfo":[{"purl":"F000003Media.flac?vkey=flac"}]}}}""")
-        val flacUrl = official.resolveBlocking("003Song", "lossless")
-        assertEquals("https://isure.stream.qqmusic.qq.com/F000003Media.flac?vkey=flac", flacUrl)
-        val vkeyReq = JSONObject(server.takeRequest().body.readUtf8())
-        assertEquals("F000003Media.flac", vkeyReq.getJSONObject("req_0").getJSONObject("param").getJSONArray("filename").getString(0))
-        assertEquals("lossless", btm.m.auraplayer.playback.PlaybackStreams.qqRecords["003Song"]?.level)
-
-        reply("""{"result":100,"data":{"track_info":{"mid":"004Custom","interval":200,"file":{"media_mid":"004Custom","size_128mp3":3200000,"size_320mp3":8000000,"size_flac":24000000}}}}""")
-        val customQualities = customApi.qualityDetails("004Custom")
-        assertEquals(listOf("standard", "exhigh", "lossless"), customQualities.map { it.quality.level })
-        assertEquals("/song?songmid=004Custom", server.takeRequest().path)
-
-        reply("""{"result":100,"data":"http://isure.stream.qqmusic.qq.com/M800004Custom.mp3?vkey=320"}""")
-        val custom320 = customApi.resolveBlocking("004Custom", "exhigh")
-        assertEquals("https://isure.stream.qqmusic.qq.com/M800004Custom.mp3?vkey=320", custom320)
-        assertEquals("/song/url?id=004Custom&type=320", server.takeRequest().path)
-        assertEquals("exhigh", btm.m.auraplayer.playback.PlaybackStreams.qqRecords["004Custom"]?.level)
     }
 }
