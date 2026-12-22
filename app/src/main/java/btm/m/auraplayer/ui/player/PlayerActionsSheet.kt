@@ -25,6 +25,8 @@ import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.AppRecording
+import top.yukonga.miuix.kmp.icon.symbol.Bookmark
+import top.yukonga.miuix.kmp.icon.symbol.BookmarkSelected
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
 import top.yukonga.miuix.kmp.icon.symbol.File
@@ -109,6 +111,15 @@ internal fun PlayerActionsSheet(
                 }
             }
             SheetActionCard(effectiveExpressive) {
+                val _historyRevision = model.history.revision
+                val favorite = model.isFavorite(song)
+                SheetActionRow(
+                    if (favorite) MiuixIcons.Symbol.BookmarkSelected.toImageVector()
+                    else MiuixIcons.Symbol.Bookmark.toImageVector(),
+                    if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
+                    if (favorite) tr("favorited", "已收藏") else null,
+                    expressive = effectiveExpressive,
+                ) { model.toggleFavorite(song) }
                 SheetActionRow(MiuixIcons.Symbol.Album2.toImageVector(), tr("album", "专辑"), song.album, !song.cloud || song.albumId > 0,
                     expressive = effectiveExpressive) {
                     openCollectionFromSheet { model.openSongAlbum(song) }

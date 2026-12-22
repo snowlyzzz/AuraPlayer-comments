@@ -1087,6 +1087,19 @@ class NeteaseApi(
             CatalogInfo(artistId, artist.optString("name", tracks.firstOrNull()?.artist.orEmpty()), album.optLong("publishTime"),
                 album.optString("company"), album.optString("description"), related))
     }
+    data class SongComment(val id: Long, val nickname: String, val avatar: String, val content: String, val likedCount: Int, val time: Long, val location: String)
+    data class SongComments(val total: Int, val hot: List<SongComment>, val latest: List<SongComment>, val more: Boolean)
+    suspend fun songComments(songId: Long, offset: Int = 0, limit: Int = 20): SongComments {
+        val r = request("comment/music", mapOf("id" to "$songId", "limit" to "$limit", "offset" to "$offset"))
+        fun parse(a: org.json.JSONArray?): List<SongComment> = buildList {
+            if (a == null) return@buildList
+            for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; val u = o.optJSONObject("user")
+                add(SongComment(o.optLong("commentId"), u?.optString("nickname").orEmpty(), u?.optString("avatarUrl").orEmpty(),
+                    o.optString("content"), o.optInt("likedCount"), o.optLong("time"), o.optJSONObject("ipLocation")?.optString("location").orEmpty())) }
+        }
+        return SongComments(r.optInt("total"), if (offset == 0) parse(r.optJSONArray("hotComments")) else emptyList(),
+            parse(r.optJSONArray("comments")), r.optBoolean("more"))
+    }
     suspend fun artistPage(id: Long, offset: Int = 0): CloudCatalogPage {
         val response = request("artist/songs", mapOf("id" to "$id", "limit" to "50", "offset" to "$offset", "order" to "hot"))
         val tracks = parseSongs(response.optJSONArray("songs") ?: JSONArray())

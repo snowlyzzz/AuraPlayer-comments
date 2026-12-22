@@ -504,6 +504,7 @@ internal fun PlayerActionRow(
     horizontalArrangement: Arrangement.Horizontal,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
+    onComments: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val modeIcon = when (model.playbackMode) {
@@ -520,9 +521,6 @@ internal fun PlayerActionRow(
         btm.m.auraplayer.ROAMING_PLAYBACK_MODE -> tr("roaming_mode", "漫游模式")
         else -> tr("repeat_all_mode", "列表循环")
     }
-    @Suppress("UNUSED_VARIABLE")
-    val revision = model.history.revision
-    val favorite = model.isFavorite(song)
 
     Row(
         modifier = modifier,
@@ -552,14 +550,14 @@ internal fun PlayerActionRow(
                     onClick = model::cyclePlaybackMode,
                 )
                 MaterialExpressiveBottomButton(
-                    icon = if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                    label = if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                    selected = favorite,
+                    icon = R.drawable.ic_player_comment,
+                    label = tr("song_comments", "评论"),
+                    selected = false,
                     colors = expressive,
                     touchSize = bottomTouch,
                     iconSize = bottomIcon * PlayerIconScale,
                     useTertiary = true,
-                    onClick = { model.toggleFavorite(song) },
+                    onClick = onComments,
                 )
                 Box(Modifier.semantics { selected = queueOpen }) {
                     MaterialExpressiveBottomButton(
@@ -595,13 +593,13 @@ internal fun PlayerActionRow(
                     onClick = model::cyclePlaybackMode,
                 )
                 OneUiPlayerBottomButton(
-                    icon = if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                    label = if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                    selected = favorite,
+                    icon = R.drawable.ic_player_comment,
+                    label = tr("song_comments", "评论"),
+                    selected = false,
                     colors = oneUi,
                     touchSize = bottomTouch,
                     iconSize = bottomIcon * PlayerIconScale,
-                    onClick = { model.toggleFavorite(song) },
+                    onClick = onComments,
                 )
                 Box(Modifier.semantics { selected = queueOpen }) {
                     OneUiPlayerBottomButton(
@@ -634,14 +632,13 @@ internal fun PlayerActionRow(
                     touchSize = bottomTouch,
                     onClick = model::cyclePlaybackMode,
                 )
-                val favTint = if (favorite) Color(0xFFFF4F6F) else activeInk.copy(alpha = 0.86f)
                 PlayerButton(
-                    icon = if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                    label = if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                    color = favTint,
+                    icon = R.drawable.ic_player_comment,
+                    label = tr("song_comments", "评论"),
+                    color = activeInk.copy(alpha = 0.86f),
                     iconSize = bottomIcon,
                     touchSize = bottomTouch,
-                    onClick = { model.toggleFavorite(song) },
+                    onClick = onComments,
                 )
                 Box(Modifier.size(bottomTouch).semantics { selected = queueOpen }) {
                     PlayerButton(
@@ -810,6 +807,7 @@ internal data class CoverThemeStageParams(
     val stageSettled: Boolean = true,
     val onLyrics: () -> Unit,
     val onQueue: () -> Unit,
+    val onComments: () -> Unit = {},
     val onQualityMenuExpanded: (Boolean) -> Unit,
     val onDragActiveChange: (Boolean) -> Unit = {},
 )
@@ -943,6 +941,7 @@ internal fun PlayerCoverThemeControlDock(
                 horizontalArrangement = Arrangement.SpaceAround,
                 onLyrics = onLyrics,
                 onQueue = onQueue,
+                onComments = params.onComments,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(layout.actionHeight),
@@ -993,6 +992,7 @@ internal fun PlayerCoverThemeControlDock(
                 horizontalArrangement = Arrangement.spacedBy(actionGap, Alignment.End),
                 onLyrics = onLyrics,
                 onQueue = onQueue,
+                onComments = params.onComments,
             )
         }
         Row(

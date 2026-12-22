@@ -91,6 +91,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -170,6 +171,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     var settlingSwipe by remember { mutableStateOf(false) }
     var lyricMenuOpen by remember { mutableStateOf(false) }
     var actionsOpen by remember { mutableStateOf(false) }
+    var commentsOpen by remember { mutableStateOf(false) }
     var actionsBusy by remember { mutableStateOf(false) }
     var shareOpening by remember { mutableStateOf(false) }
     val lyricShareTransition = LocalLyricShareTransition.current
@@ -178,6 +180,16 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     val onLyricsToggle = remember { { lyricsOpen = !lyricsOpen; queueOpen = false } }
     val onQueueToggle = remember { { queueOpen = !queueOpen; lyricsOpen = false } }
     val onMoreActions = remember { { actionsOpen = true } }
+    val onComments = remember { { commentsOpen = true } }
+    fun openArtistFromPlayer(artist: btm.m.auraplayer.data.SongArtist?) {
+        val beforeId = model.activeCollectionId
+        if (artist == null) model.openSongArtist(song) else model.openSongArtist(song, artist)
+        onOpenChange(false)
+        val afterId = model.activeCollectionId
+        if (afterId > 0L && (afterId != beforeId || model.collection != null)) {
+            openPage("collection:$afterId")
+        }
+    }
     LaunchedEffect(open, gesturing, shareOpening) {
         if (!gesturing && !shareOpening) expansion.animateTo(if (open) 1f else 0f, playerMorphSpring)
     }
@@ -576,6 +588,8 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                         motionVideoAllowed = foreground && !shareActive,
                         prepareStage = prepareBackground && foreground && prepareMiniBackground && miniVisible,
                         onQueue = onQueueToggle,
+                        onComments = onComments,
+                        onOpenArtist = ::openArtistFromPlayer,
                         openSharePage = { index, rowBounds, viewportBounds ->
                             if (!shareOpening) {
                                 shareOpening = true
@@ -657,6 +671,15 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             }
         }
     }
+    CompositionLocalProvider(LocalDialogBackdrop provides playerBackdrop) {
+        SongCommentsSheet(
+            model = model,
+            song = song,
+            show = commentsOpen,
+            dismiss = { commentsOpen = false },
+            expressive = activeExpressive,
+        )
+    }
     if (activeOneUi != null) {
         val oneSheetPalette = if (colorStyle.isOklab) {
             val tones = remember(coverSeed, activeOneUi.dark, colorStyle.palette) {
@@ -709,6 +732,8 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                        motionVideoAllowed: Boolean = false,
                        prepareStage: Boolean = false,
                        onQueue: () -> Unit, openSharePage: (Int, Rect?, Rect?) -> Unit,
+                       onComments: () -> Unit = {},
+                       onOpenArtist: (btm.m.auraplayer.data.SongArtist?) -> Unit = {},
                        expressive: PlayerExpressiveColors? = null,
                        oneUi: PlayerOneUiColors? = null) {
     val song = model.current ?: return
@@ -863,6 +888,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 queueOpen = queueOpen,
                 onLyrics = onLyrics,
                 onQueue = onQueue,
+                onComments = onComments,
                 onQualityMenuExpanded = onQualityMenuExpandedCb,
                 onDragActiveChange = onDragActiveChangeCb,
             )
@@ -902,6 +928,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 onClose = onClose,
                 onLyrics = onLyrics,
                 onQueue = onQueue,
+                onComments = onComments,
                 onQualityMenuExpanded = { qualityMenuOpen = it },
                 openSharePage = openSharePage,
             )
@@ -927,6 +954,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             queueBlend = queueBlend,
             onToggleSpatialCover = onToggleSpatialCover,
             onMore = onMore,
+            onOpenArtist = onOpenArtist,
             onLyricMenuExpanded = onLyricMenuExpanded,
         )
     }
@@ -1637,6 +1665,7 @@ private fun FullPlayerCoverThemeStageLayer(
     queueOpen: Boolean,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
+    onComments: () -> Unit,
     onQualityMenuExpanded: (Boolean) -> Unit,
     onDragActiveChange: (Boolean) -> Unit,
 ) {
@@ -1701,6 +1730,7 @@ private fun FullPlayerCoverThemeStageLayer(
         stageSettled = stageSettled,
         onLyrics = onLyrics,
         onQueue = onQueue,
+        onComments = onComments,
         onQualityMenuExpanded = onQualityMenuExpanded,
         onDragActiveChange = onDragActiveChange,
     )
@@ -1734,6 +1764,7 @@ private fun FullPlayerChromeAndLyricsLayer(
     onClose: () -> Unit,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
+    onComments: () -> Unit,
     onQualityMenuExpanded: (Boolean) -> Unit,
     openSharePage: (Int, Rect?, Rect?) -> Unit,
 ) {
@@ -1876,6 +1907,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                         bottomIcon = (28.dp * lScale).coerceIn(22.dp, 31.dp),
                         onLyrics = onLyrics,
                         onQueue = onQueue,
+                        onComments = onComments,
                     )
                 }
             }
@@ -1945,6 +1977,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                         bottomIcon = if (tabletControls != null) 28.dp else (26.dp * clScale).coerceIn(20.dp, 29.dp),
                         onLyrics = onLyrics,
                         onQueue = onQueue,
+                        onComments = onComments,
                     )
                 }
             }
@@ -2020,6 +2053,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                         bottomIcon = m.controlSize(27.dp * m.portraitControlsScale, 32.dp * m.compactScale),
                         onLyrics = onLyrics,
                         onQueue = onQueue,
+                        onComments = onComments,
                     )
                 }
             }
@@ -2157,9 +2191,27 @@ private fun FullPlayerMetadataAndActionsLayer(
     queueBlend: Float,
     onToggleSpatialCover: () -> Unit,
     onMore: () -> Unit,
+    onOpenArtist: (btm.m.auraplayer.data.SongArtist?) -> Unit,
     onLyricMenuExpanded: (Boolean) -> Unit,
 ) {
     val landscapeGeom = m.landscapeGeom
+    var artistChooserOpen by remember(song.key) { mutableStateOf(false) }
+    var artistChoices by remember(song.key) { mutableStateOf<List<btm.m.auraplayer.data.SongArtist>>(emptyList()) }
+    val artistScope = rememberCoroutineScope()
+    fun onArtistNameClick() {
+        if (!song.cloud || mixVisual != null) return
+        artistScope.launch {
+            val artists = model.resolveSongArtists(song).filter { it.id > 0 }
+            when {
+                artists.size > 1 -> {
+                    artistChoices = artists
+                    artistChooserOpen = true
+                }
+                artists.size == 1 -> onOpenArtist(artists.first())
+                song.artistId > 0 -> onOpenArtist(null)
+            }
+        }
+    }
     val tabletControls = landscapeGeom?.tabletControls
     val tabletActionCenterX = if (landscapeGeom != null && tabletControls != null) {
         landscapeGeom.leftPaneX + landscapeGeom.leftPaneWidth - 8.dp - m.buttonSize / 2
@@ -2322,12 +2374,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                     scaleY = textScale
                     this.alpha = m.miniAlpha * if (mixVisual == null) 1f else mixFromAlpha
                 }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = !m.shareActive && !tiledWallDragging && landscapeMetaChrome > 0.1f && (!m.usesStageDock || m.coverflowSharedVis > 0.5f),
-                    onClick = m.sharedClick,
-                ),
         ) {
             Text(
                 mixVisual?.fromTitle ?: song.title,
@@ -2337,6 +2383,13 @@ private fun FullPlayerMetadataAndActionsLayer(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !m.shareActive && !tiledWallDragging && landscapeMetaChrome > 0.1f &&
+                        (!m.usesStageDock || m.coverflowSharedVis > 0.5f),
+                    onClick = m.sharedClick,
+                ),
             )
             Text(
                 mixVisual?.fromArtist ?: song.artist,
@@ -2346,6 +2399,16 @@ private fun FullPlayerMetadataAndActionsLayer(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .semantics { contentDescription = tr("open_artist_page", "打开歌手主页") }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = song.cloud && mixVisual == null && m.e > 0.5f && !m.shareActive &&
+                            !tiledWallDragging && landscapeMetaChrome > 0.1f &&
+                            (!m.usesStageDock || m.coverflowSharedVis > 0.5f),
+                        onClick = ::onArtistNameClick,
+                    ),
             )
         }
         if (mixVisual != null) {
@@ -2380,16 +2443,27 @@ private fun FullPlayerMetadataAndActionsLayer(
                 )
             }
         }
-        Box(
-            Modifier
-                .matchParentSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = !m.shareActive && !tiledWallDragging && landscapeMetaChrome > 0.1f && (!m.usesStageDock || m.coverflowSharedVis > 0.5f),
-                    onClick = m.sharedClick,
-                ),
-        )
+    }
+    AuraActionSheet(
+        show = artistChooserOpen,
+        onDismissRequest = { artistChooserOpen = false },
+        title = tr("choose_artist", "选择歌手"),
+        initiallyExpanded = true,
+        contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+        showCloseButton = true,
+    ) {
+        SheetActionCard(expressive) {
+            artistChoices.forEach { artist ->
+                SheetActionRow(
+                    MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                    artist.name,
+                    expressive = expressive,
+                ) {
+                    artistChooserOpen = false
+                    onOpenArtist(artist)
+                }
+            }
+        }
     }
 
     if (m.alpha > 0f) {
@@ -2862,6 +2936,7 @@ private fun PlayerBottomActionsSection(
     bottomIcon: Dp,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
+    onComments: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(rowHeight),
@@ -2882,8 +2957,6 @@ private fun PlayerBottomActionsSection(
             btm.m.auraplayer.ROAMING_PLAYBACK_MODE -> tr("roaming_mode", "漫游模式")
             else -> tr("repeat_all_mode", "列表循环")
         }
-        val revision = model.history.revision
-        val favorite = model.isFavorite(song)
         if (expressive != null) {
             Box(Modifier.semantics { selected = lyricsOpen }) {
                 MaterialExpressiveBottomButton(
@@ -2895,10 +2968,11 @@ private fun PlayerBottomActionsSection(
                 modeIcon, modeDescription, false, expressive, bottomTouch, bottomIcon * PlayerIconScale, onClick = model::cyclePlaybackMode,
             )
             MaterialExpressiveBottomButton(
-                if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                favorite, expressive, bottomTouch, bottomIcon * PlayerIconScale, useTertiary = true,
-            ) { model.toggleFavorite(song) }
+                R.drawable.ic_player_comment,
+                tr("song_comments", "评论"),
+                false, expressive, bottomTouch, bottomIcon * PlayerIconScale, useTertiary = true,
+                onClick = onComments,
+            )
             Box(Modifier.semantics { selected = queueOpen }) {
                 MaterialExpressiveBottomButton(
                     if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue,
@@ -2916,10 +2990,11 @@ private fun PlayerBottomActionsSection(
                 modeIcon, modeDescription, false, oneUi, bottomTouch, bottomIcon * PlayerIconScale, onClick = model::cyclePlaybackMode,
             )
             OneUiPlayerBottomButton(
-                if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                favorite, oneUi, bottomTouch, bottomIcon * PlayerIconScale,
-            ) { model.toggleFavorite(song) }
+                R.drawable.ic_player_comment,
+                tr("song_comments", "评论"),
+                false, oneUi, bottomTouch, bottomIcon * PlayerIconScale,
+                onClick = onComments,
+            )
             Box(Modifier.semantics { selected = queueOpen }) {
                 OneUiPlayerBottomButton(
                     if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue,
@@ -2933,12 +3008,12 @@ private fun PlayerBottomActionsSection(
             }
             PlayerButton(modeIcon, modeDescription, ink, bottomIcon, bottomTouch, model::cyclePlaybackMode)
             PlayerButton(
-                if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
+                R.drawable.ic_player_comment,
+                tr("song_comments", "评论"),
                 ink,
                 bottomIcon,
                 bottomTouch,
-                onClick = { model.toggleFavorite(song) },
+                onClick = onComments,
             )
             Box(Modifier.semantics { selected = queueOpen }) {
                 PlayerButton(if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue, tr("play_queue", "播放队列"), ink, bottomIcon, bottomTouch, onQueue)

@@ -270,6 +270,7 @@ internal class OfficialNeteaseClient(
                 val action = if (value("t") == "1") "sub" else "unsub"
                 call("/api/album/$action", JSONObject().put("id", value("id")), authenticated, eapi = true)
             }
+            "comment/music" -> call("/api/v1/resource/comments/R_SO_4_${value("id")}", JSONObject().put("limit", value("limit", "20")).put("offset", value("offset", "0")).put("beforeTime", "0"), authenticated)
             "artist/detail" -> call("/api/artist/head/info/get", JSONObject().put("id", value("id")), authenticated)
             "artist/detail/dynamic" -> call("/api/artist/detail/dynamic", JSONObject().put("id", value("id")), authenticated)
             "artist/album" -> call("/api/artist/albums/${value("id")}", JSONObject().put("limit", value("limit", "12")).put("offset", value("offset", "0")), authenticated)
