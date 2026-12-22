@@ -12,37 +12,9 @@ enum class PlayerColorTheme { FOLLOW_APP, LIGHT, DARK }
 enum class GlowProgressStyle { OFF, HYPER, ONE }
 enum class MaterialPlayerBackground { MATERIAL, BLUR, AURORA, AURORA_BLUR }
 enum class PlayerWeather { NONE, SNOW, RAIN }
-enum class WeatherStyle { RAIN, SNOW, SLEET, DRIZZLE, STORM, MIST, CLOUD, SUN, STARS, OFF }
-enum class WeatherMode { MANUAL, CLOCK, LIVE }
-
-data class WeatherSettings(
-    val enabled: Boolean = false,
-    val style: WeatherStyle = WeatherStyle.RAIN,
-    val density: Int = 100,
-    val speed: Int = 100,
-    val wind: Int = 0,
-    val size: Int = 100,
-    val opacity: Int = 55,
-    val mode: WeatherMode = WeatherMode.MANUAL,
-    val rules: Map<String, WeatherStyle> = emptyMap(),
-) {
-    fun normalized() = copy(
-        density = density.coerceIn(20, 300), speed = speed.coerceIn(25, 200),
-        wind = wind.coerceIn(-100, 100), size = size.coerceIn(50, 200), opacity = opacity.coerceIn(10, 100),
-    )
-}
-
 enum class CoverAnimation { DEFAULT, CARD, BLUR, COVER, PAGE, STACK, VERTICAL_FLIP, HORIZONTAL_FLIP }
 enum class CoverTheme { SQUARE, COVERFLOW, TILED }
 enum class StatusBarHideMode { NEVER, ALWAYS, NOW_PLAYING_ONLY, LANDSCAPE_ONLY }
-enum class LyricCopyMode {
-    ASK_EVERY_TIME,
-    ORIGINAL_ONLY,
-    ORIGINAL_AND_TRANSLATION,
-    ORIGINAL_AND_PRONUNCIATION,
-    ORIGINAL_PRONUNCIATION_AND_TRANSLATION,
-    PRONUNCIATION_AND_TRANSLATION,
-}
 enum class LyricTheme {
     BLUR,
     DEEP_STAR_SEA,
@@ -119,7 +91,6 @@ data class NowPlayingConfig(
     val theme: PlayerTheme = PlayerTheme.AURORA,
     val blur: Int = 0,
     val weather: PlayerWeather = PlayerWeather.NONE,
-    val weatherSettings: WeatherSettings = WeatherSettings(),
     val coverAnimation: CoverAnimation = CoverAnimation.DEFAULT,
     val immersiveCover: Boolean = false,
     val appleMusicAnimatedCover: Boolean = false,
@@ -163,11 +134,7 @@ data class NowPlayingConfig(
     val mainLyricScalePercent: Float = LYRIC_SCALE_DEFAULT_PERCENT,
     val bgLyricScalePercent: Float = LYRIC_SCALE_DEFAULT_PERCENT,
     val statusBarHideMode: StatusBarHideMode = StatusBarHideMode.NEVER,
-    val lyricCopyMode: LyricCopyMode = LyricCopyMode.ASK_EVERY_TIME,
     val colorThemes: Map<PlayerTheme, PlayerColorTheme> = emptyMap(),
-    val lyricSizeInMoreSheet: Boolean = false,
-    val preferEmbeddedLyrics: Boolean = true,
-    val preferLyricLibrary: Boolean = true,
 ) {
     val usesArtworkBackground: Boolean
         get() = theme == PlayerTheme.AURORA_BLUR ||
@@ -205,7 +172,6 @@ class NowPlayingSettings(context: Context) {
         val next = change(mutable.value).let {
             it.copy(
                 blur = it.blur.coerceIn(-64, 96),
-                weatherSettings = it.weatherSettings.normalized(),
                 immersiveSeconds = it.immersiveSeconds.coerceIn(0, 30),
                 materialColorMix = it.materialColorMix.coerceIn(0, 100),
                 tiledSwitchDwellSeconds = ((it.tiledSwitchDwellSeconds.coerceIn(0.1f, 5.0f) * 10f).roundToInt() / 10f),
@@ -232,14 +198,6 @@ internal object NowPlayingCodec {
             })
         }
         put("blur", c.blur); put("weather", c.weather.name)
-        val w = c.weatherSettings
-        put("weatherSettings", JSONObject().apply {
-            put("enabled", w.enabled); put("style", w.style.name)
-            put("density", w.density); put("speed", w.speed); put("wind", w.wind)
-            put("size", w.size); put("opacity", w.opacity)
-            put("mode", w.mode.name)
-            put("rules", JSONObject().apply { w.rules.forEach { (key, style) -> put(key, style.name) } })
-        })
         put("coverAnimation", c.coverAnimation.name); put("immersiveCover", c.immersiveCover); put("showVolume", c.showVolume)
         put("openFromNotification", c.openFromNotification); put("keepLyricsAwake", c.keepLyricsAwake)
         put("showAudioInfo", c.showAudioInfo); put("swipeTracks", c.swipeTracks)
@@ -276,10 +234,6 @@ internal object NowPlayingCodec {
         put("mainLyricScalePercent", c.mainLyricScalePercent.toDouble())
         put("bgLyricScalePercent", c.bgLyricScalePercent.toDouble())
         put("statusBarHideMode", c.statusBarHideMode.name)
-        put("lyricCopyMode", c.lyricCopyMode.name)
-        put("lyricSizeInMoreSheet", c.lyricSizeInMoreSheet)
-        put("preferEmbeddedLyrics", c.preferEmbeddedLyrics)
-        put("preferLyricLibrary", c.preferLyricLibrary)
     }.toString()
     fun decode(raw: String): NowPlayingConfig = runCatching {
         val j = JSONObject(raw); val defaults = NowPlayingConfig()
@@ -298,18 +252,6 @@ internal object NowPlayingCodec {
             colorThemes = parsedColorThemes,
             blur = j.optInt("blur", 0).coerceIn(-64, 96),
             weather = PlayerWeather.entries.firstOrNull { it.name == j.optString("weather") } ?: defaults.weather,
-            weatherSettings = j.optJSONObject("weatherSettings")?.let { w ->
-                val d = defaults.weatherSettings
-                WeatherSettings(
-                    enabled = w.optBoolean("enabled", false),
-                    style = WeatherStyle.entries.firstOrNull { it.name == w.optString("style") } ?: d.style,
-                    density = w.optInt("density", d.density), speed = w.optInt("speed", d.speed),
-                    wind = w.optInt("wind", d.wind), size = w.optInt("size", d.size),
-                    opacity = w.optInt("opacity", d.opacity),
-                    mode = WeatherMode.entries.firstOrNull { it.name == w.optString("mode") } ?: d.mode,
-                    rules = decodeWeatherRules(w.optJSONObject("rules")),
-                ).normalized()
-            } ?: defaults.weatherSettings,
             coverAnimation = CoverAnimation.entries.firstOrNull { it.name == j.optString("coverAnimation") } ?: defaults.coverAnimation,
             immersiveCover = j.optBoolean("immersiveCover", defaults.immersiveCover),
             showVolume = j.optBoolean("showVolume", defaults.showVolume),
@@ -372,11 +314,6 @@ internal object NowPlayingCodec {
             ).toFloat().let(::clampLyricScalePercent),
             statusBarHideMode = StatusBarHideMode.entries.firstOrNull { it.name == j.optString("statusBarHideMode") }
                 ?: defaults.statusBarHideMode,
-            lyricCopyMode = LyricCopyMode.entries.firstOrNull { it.name == j.optString("lyricCopyMode") }
-                ?: defaults.lyricCopyMode,
-            lyricSizeInMoreSheet = j.optBoolean("lyricSizeInMoreSheet", defaults.lyricSizeInMoreSheet),
-            preferEmbeddedLyrics = j.optBoolean("preferEmbeddedLyrics", defaults.preferEmbeddedLyrics),
-            preferLyricLibrary = j.optBoolean("preferLyricLibrary", defaults.preferLyricLibrary),
         )
     }.getOrDefault(NowPlayingConfig())
 }
