@@ -66,6 +66,8 @@ import btm.m.auraplayer.R
 import btm.m.auraplayer.ui.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.More
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -130,7 +132,6 @@ internal fun MaterialWavyProgressSlider(
 
     Canvas(
         modifier = modifier
-            .rainContact(track = 4.dp)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(displayed, 0f..1f)
@@ -287,7 +288,6 @@ internal fun MaterialExpressivePlayPauseButton(
     Box(
         modifier = Modifier
             .size(width = width, height = touchHeight)
-            .rainContact(corner = corner)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(corner))
             .background(containerColor)
@@ -331,7 +331,6 @@ internal fun MaterialExpressiveTransportButton(
     Box(
         modifier = Modifier
             .size(width = width, height = height)
-            .rainContact(corner = corner)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(corner))
             .background(containerColor)

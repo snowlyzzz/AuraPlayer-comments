@@ -127,7 +127,7 @@ fun SongCreditsPage(
             item("credits_loading") {
                 SeamlessCard(
                     Modifier.fillMaxWidth(),
-                    cornerRadius = 26.dp,
+                    cornerRadius = 22.5.dp,
                     insideMargin = PaddingValues(16.dp),
                 ) {
                     Text(
@@ -141,7 +141,7 @@ fun SongCreditsPage(
             item("credits_error") {
                 SeamlessCard(
                     Modifier.fillMaxWidth(),
-                    cornerRadius = 26.dp,
+                    cornerRadius = 22.5.dp,
                     insideMargin = PaddingValues(16.dp),
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -2,7 +2,6 @@
 // Copyright 2026 btm_m
 package btm.m.auraplayer.ui.navigation
 
-import android.graphics.RuntimeShader
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -12,10 +11,8 @@ import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -25,7 +22,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -38,9 +34,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
-import btm.m.auraplayer.ui.LocalHdrControlPeakGain
-import btm.m.auraplayer.ui.hdrHighlight
-import btm.m.auraplayer.ui.toHdrColorLong
+import com.kyant.backdrop.RuntimeShader
+import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.isRuntimeShaderSupported
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -64,7 +59,6 @@ internal class DampedDragAnimation(
     private val onTap: (DampedDragAnimation.(size: IntSize, position: Offset) -> Unit)? = null,
     private val onDragStarted: (DampedDragAnimation.(size: IntSize, position: Offset) -> Unit)? = null,
     private val onDragCancelled: (DampedDragAnimation.() -> Unit)? = null,
-    private val trackDirectVelocity: Boolean = false,
 ) {
     private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
     private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
@@ -79,7 +73,6 @@ internal class DampedDragAnimation(
     private val mutatorMutex = MutatorMutex()
     private val velocityTracker = VelocityTracker()
     private var directValue by mutableStateOf<Float?>(null)
-    private var directVelocity by mutableFloatStateOf(0f)
     var isDragging by mutableStateOf(false)
         private set
     private var directValueJob: Job? = null
@@ -89,7 +82,7 @@ internal class DampedDragAnimation(
     val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
     val scaleY: Float get() = scaleYAnimation.value
-    val velocity: Float get() = if (trackDirectVelocity && directValue != null) directVelocity else velocityAnimation.value
+    val velocity: Float get() = velocityAnimation.value
 
     val modifier: Modifier = Modifier.pointerInput(Unit) {
         inspectDragGestures(
@@ -98,11 +91,9 @@ internal class DampedDragAnimation(
                 if (followFingerImmediately) {
                     directValueJob?.cancel()
                     directValue = value
-                    directVelocity = 0f
                     isDragging = true
                 }
                 velocityTracker.resetTracking()
-                if (trackDirectVelocity) velocityTracker.addPosition(change.uptimeMillis, Offset(value, 0f))
                 press()
                 onDragStarted?.invoke(this@DampedDragAnimation, size, change.position)
             },
@@ -121,14 +112,7 @@ internal class DampedDragAnimation(
                 if (onDragCancelled != null) onDragCancelled.invoke(this@DampedDragAnimation) else onDragStopped()
                 release()
             },
-            onDrag = { change, dragAmount ->
-                onDrag(size, dragAmount)
-                val range = valueRange.endInclusive - valueRange.start
-                if (trackDirectVelocity && range > 0f && dragAmount.x != 0f) {
-                    velocityTracker.addPosition(change.uptimeMillis, Offset(value, 0f))
-                    directVelocity = velocityTracker.calculateVelocity().x / range
-                }
-            }
+            onDrag = { _, dragAmount -> onDrag(size, dragAmount) }
         )
     }
 
@@ -156,8 +140,6 @@ internal class DampedDragAnimation(
     }
 
     fun updateValue(value: Float) {
-        val range = valueRange.endInclusive - valueRange.start
-        if (range == 0f) return
         val target = value.coerceIn(valueRange)
         if (followFingerImmediately) {
             // Pointer deltas are already frame-paced. Write synchronously; queuing a
@@ -168,6 +150,7 @@ internal class DampedDragAnimation(
         animationScope.launch {
             valueAnimation.animateTo(target, valueAnimationSpec) {
                 velocityTracker.addPosition(SystemClock.uptimeMillis(), Offset(this.value, 0f))
+                val range = valueRange.endInclusive - valueRange.start
                 val targetVelocity = velocityTracker.calculateVelocity().x / range
                 animationScope.launch {
                     velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec)
@@ -177,14 +160,12 @@ internal class DampedDragAnimation(
     }
 
     fun animateToValue(value: Float) {
-        if (followFingerImmediately && (!trackDirectVelocity || directValue != null)) {
+        if (followFingerImmediately) {
             if (isDragging) return // Host selection updates cannot take ownership mid-drag.
             directValueJob?.cancel()
             directValueJob = animationScope.launch {
                 directValue?.let { valueAnimation.snapTo(it) }
-                if (trackDirectVelocity) velocityAnimation.snapTo(directVelocity)
                 directValue = null
-                if (trackDirectVelocity) launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 valueAnimation.animateTo(value.coerceIn(valueRange), valueAnimationSpec)
             }
             return
@@ -214,50 +195,46 @@ internal class InteractiveHighlight(
     private var startPosition = Offset.Zero
     private val shader = if (isRuntimeShaderSupported()) RuntimeShader(
         """
+        uniform float2 size;
         layout(color) uniform half4 color;
         uniform float radius;
         uniform float falloffMultiplier;
         uniform float2 position;
         half4 main(float2 coord) {
             float dist = distance(coord, position);
-            float intensity = 1.0 - smoothstep(radius * falloffMultiplier, radius, dist);
+            float intensity = smoothstep(radius, radius * falloffMultiplier, dist);
             return color * intensity;
         }
         """.trimIndent()
     ) else null
 
-    val modifier: Modifier
-        @Composable get() {
-            val hdrPeakGain = LocalHdrControlPeakGain.current
-            return Modifier.drawWithContent {
-                val progress = pressAnimation.value.coerceIn(0f, 1f)
-                if (progress > 0f) {
-                    val light = Color.White.copy(alpha = 0.15f * progress)
-                    val highlightPosition = position(size, positionAnimation.value)
-                    if (shader != null) {
-                        drawRect(Color.White.copy(alpha = surfaceAlpha * progress), blendMode = BlendMode.Plus)
-                        if (hdrPeakGain > 1f) shader.setColorUniform("color", light.toHdrColorLong(hdrPeakGain, progress))
-                        else shader.setColorUniform("color", light.toArgb())
-                        shader.setFloatUniform("radius", size.minDimension * radiusMultiplier)
-                        shader.setFloatUniform("falloffMultiplier", falloffMultiplier)
-                        shader.setFloatUniform(
-                            "position",
-                            highlightPosition.x.fastCoerceIn(0f, size.width),
-                            highlightPosition.y.fastCoerceIn(0f, size.height),
-                        )
-                        drawRect(ShaderBrush(shader), blendMode = BlendMode.Plus)
-                    } else {
-                        drawCircle(
-                            color = light.hdrHighlight(hdrPeakGain, progress),
-                            radius = size.minDimension * radiusMultiplier,
-                            center = highlightPosition,
-                            blendMode = BlendMode.Plus,
-                        )
-                    }
-                }
-                drawContent()
+    val modifier: Modifier = Modifier.drawWithContent {
+        val progress = pressAnimation.value
+        if (progress > 0f) {
+            if (shader != null) {
+                drawRect(Color.White.copy(alpha = surfaceAlpha * progress), blendMode = BlendMode.Plus)
+                val highlightPosition = position(size, positionAnimation.value)
+                shader.setFloatUniform("size", size.width, size.height)
+                shader.setColorUniform("color", Color.White.copy(alpha = 0.15f * progress))
+                shader.setFloatUniform("radius", size.minDimension * radiusMultiplier)
+                shader.setFloatUniform("falloffMultiplier", falloffMultiplier)
+                shader.setFloatUniform(
+                    "position",
+                    highlightPosition.x.fastCoerceIn(0f, size.width),
+                    highlightPosition.y.fastCoerceIn(0f, size.height)
+                )
+                drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
+            } else {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.15f * progress),
+                    radius = size.minDimension * radiusMultiplier,
+                    center = position(size, positionAnimation.value),
+                    blendMode = BlendMode.Plus,
+                )
             }
         }
+        drawContent()
+    }
 
     val gestureModifier: Modifier = Modifier.pointerInput(animationScope) {
         inspectDragGestures(
