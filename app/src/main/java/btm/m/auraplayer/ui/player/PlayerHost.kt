@@ -87,6 +87,7 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
@@ -2114,13 +2115,6 @@ private fun FullPlayerMetadataAndActionsLayer(
             }
         }
     }
-    val tabletControls = landscapeGeom?.tabletControls
-    val tabletActionCenterX = if (landscapeGeom != null && tabletControls != null) {
-        landscapeGeom.leftPaneX + landscapeGeom.leftPaneWidth - 8.dp - m.buttonSize / 2
-    } else {
-        null
-    }
-    val tabletActionTop = landscapeGeom?.usableTop?.plus(2.dp) ?: 0.dp
     val immGeom = m.immGeom
     val metadataSize = if (m.squareCardFullscreen && !m.landscape) 1f - .12f * m.e * (1f - m.p) else 1f
     val measuredTextHeight = with(m.density) { if (textHeight > 0) textHeight.toDp() else (50.sp * metadataSize).toDp() }
