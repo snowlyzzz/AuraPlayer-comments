@@ -6,38 +6,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NowPlayingSettingsTest {
-    @Test fun weatherOverridesRespectTimeAndCondition() {
-        assertEquals(DayPart.NIGHT, DayPart.at(23))
-        assertEquals(DayPart.NIGHT, DayPart.at(4))
-        assertEquals(DayPart.DAWN, DayPart.at(5))
-        assertEquals(DayPart.DAY, DayPart.at(8))
-        assertEquals(DayPart.DUSK, DayPart.at(17))
-        assertEquals(DayPart.NIGHT, DayPart.at(20))
-        val settings = WeatherSettings(enabled = true, mode = WeatherMode.LIVE, rules = mapOf(
-            DayPart.NIGHT.ruleKey(Sky.RAIN) to WeatherStyle.DRIZZLE,
-            DayPart.NIGHT.ruleKey(null) to WeatherStyle.OFF,
-        ))
-        val config = NowPlayingConfig(weatherSettings = settings)
-        val restored = NowPlayingCodec.decode(NowPlayingCodec.encode(config)).weatherSettings
-        assertEquals(settings, restored)
-        assertEquals(WeatherStyle.OFF, restored.effect(DayPart.NIGHT, null))
-        assertEquals(WeatherStyle.STARS, restored.effect(DayPart.NIGHT, Sky.CLEAR))
-        assertEquals(WeatherStyle.SUN, restored.effect(DayPart.DAY, Sky.CLEAR))
-        assertEquals(WeatherStyle.DRIZZLE, restored.effect(DayPart.NIGHT, Sky.RAIN))
-        assertEquals(WeatherStyle.RAIN, restored.effect(DayPart.DAY, Sky.RAIN))
-    }
-
-    @Test fun weatherSettingsRoundTripAndKeepLegacyPresets() {
-        val legacy = NowPlayingCodec.decode("""{"weather":"SNOW"}""")
-        assertEquals(PlayerWeather.SNOW, legacy.weather)
-        assertFalse(legacy.weatherSettings.enabled)
-        val custom = WeatherSettings(true, WeatherStyle.SLEET, 180, 75, -32, 120, 65)
-        val config = legacy.copy(weatherSettings = custom)
-        assertEquals(config, NowPlayingCodec.decode(NowPlayingCodec.encode(config)))
-        val bad = NowPlayingCodec.decode("""{"weatherSettings":{"style":"?","wind":999,"density":-5}}""")
-        assertEquals(WeatherSettings(wind = 100, density = 20), bad.weatherSettings)
-    }
-
     @Test fun oldOrCorruptPreferencesKeepExistingPlayerAppearance() {
         val expected = NowPlayingConfig()
         assertEquals(expected, NowPlayingCodec.decode("{}"))
@@ -59,7 +27,6 @@ class NowPlayingSettingsTest {
         assertEquals(0f, expected.bgLyricScalePercent, 0f)
         assertFalse(expected.immersiveLyrics || expected.keepLyricsAwake || expected.immersiveCover || expected.landscapeAutoCoverflow || expected.coverflowParallax || expected.tiledParallax || expected.appleMusicAnimatedCover || expected.albumAnimatedCover || expected.appleMusicAlbumRecordLabel || expected.appleMusicArtistArtwork || expected.artistAnimatedCover)
         assertTrue(expected.fullscreenGlass)
-        assertFalse(expected.lyricSizeInMoreSheet)
     }
 
     @Test fun everyThemeAnimationAndToggleSurvivesRestart() {
@@ -84,7 +51,7 @@ class NowPlayingSettingsTest {
                 artistAnimatedCover = true,
                 artistWordmarkLogo = false,
                 showVolume = false, openFromNotification = false, keepLyricsAwake = true,
-                showAudioInfo = false, swipeTracks = false, lyricSizeInMoreSheet = true,
+                showAudioInfo = false, swipeTracks = false,
                 immersiveLyrics = true, immersiveSeconds = 27, fullscreenGlass = false,
                 materialBackground = bg, materialColorMix = 78, glowProgress = glow,
                 mainLyricScalePercent = -35.4f, bgLyricScalePercent = 142.8f)

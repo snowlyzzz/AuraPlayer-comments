@@ -3,14 +3,15 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent">
+    android:background="@drawable/widget_root_background"
+    android:clipToOutline="true">
 
     <ImageView
         android:id="@+id/widget_bg_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
-        android:scaleType="fitXY" />
+        android:scaleType="centerCrop" />
 
     <LinearLayout
         android:id="@+id/widget_content"
@@ -19,16 +20,16 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingTop="6dp"
+        android:paddingTop="10dp"
         android:paddingEnd="12dp"
-        android:paddingBottom="6dp">
+        android:paddingBottom="10dp">
 
         <ImageView
             android:id="@+id/widget_cover"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:importantForAccessibility="no"
-            android:scaleType="fitCenter"
+            android:scaleType="centerCrop"
             android:src="@drawable/widget_cover_placeholder" />
 
         <LinearLayout
@@ -36,7 +37,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -57,7 +58,7 @@
                 android:id="@+id/widget_artist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
@@ -75,8 +76,8 @@
 
             <FrameLayout
                 android:id="@+id/widget_btn_prev"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:background="@drawable/widget_touch_ripple"
                 android:clickable="true"
                 android:contentDescription="@string/widget_prev_track"
@@ -89,6 +90,7 @@
                     android:importantForAccessibility="no"
                     android:scaleType="fitXY"
                     android:src="@drawable/widget_btn_circle"
+                    android:tint="@color/widget_secondary_bg_fallback"
                     android:visibility="gone" />
 
                 <ImageView
@@ -97,15 +99,16 @@
                     android:layout_height="19dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_player_previous" />
+                    android:src="@drawable/ic_player_previous"
+                    android:tint="@color/widget_secondary_icon_fallback" />
             </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/widget_btn_play"
-                android:layout_width="38dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
+                android:layout_width="44dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
                 android:background="@drawable/widget_touch_ripple"
                 android:clickable="true"
                 android:contentDescription="@string/widget_play"
@@ -118,21 +121,23 @@
                     android:importantForAccessibility="no"
                     android:scaleType="fitXY"
                     android:src="@drawable/widget_btn_squircle"
+                    android:tint="@color/widget_play_bg_fallback"
                     android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/widget_btn_play_icon"
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_player_play" />
+                    android:src="@drawable/ic_player_play"
+                    android:tint="@color/widget_play_icon_fallback" />
             </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/widget_btn_next"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:background="@drawable/widget_touch_ripple"
                 android:clickable="true"
                 android:contentDescription="@string/widget_next_track"
@@ -145,6 +150,7 @@
                     android:importantForAccessibility="no"
                     android:scaleType="fitXY"
                     android:src="@drawable/widget_btn_circle"
+                    android:tint="@color/widget_secondary_bg_fallback"
                     android:visibility="gone" />
 
                 <ImageView
@@ -153,7 +159,8 @@
                     android:layout_height="19dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_player_next" />
+                    android:src="@drawable/ic_player_next"
+                    android:tint="@color/widget_secondary_icon_fallback" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
