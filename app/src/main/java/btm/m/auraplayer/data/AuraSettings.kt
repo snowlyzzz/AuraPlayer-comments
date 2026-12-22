@@ -13,7 +13,7 @@ internal fun normalizeHomeContent(value: String?) = when {
     value == "cloud" || value == "netease" -> "netease"
     value == PROVIDER_QQ -> PROVIDER_QQ
     value != null && value.startsWith("workshop:") && value.length > "workshop:".length -> value
-    else -> "local"
+    else -> "netease"
 }
 
 internal val NAVIGATION_OFFSET_DP_RANGE = -64..96
@@ -423,7 +423,7 @@ data class Appearance(
     val palette: Int = 0,
     val colorSpec: Int = 0,
     val language: String = "zh",
-    val homeContent: String = "local",
+    val homeContent: String = "netease",
     val whitelist: Boolean = false,
     val durationFilter: Boolean = false,
     val minimumSeconds: Int = 0,
@@ -476,7 +476,9 @@ data class Appearance(
         ?: (customUiScalePercentHundredths / 10_000f)
 
     fun visibleBottomNavigationTabs(): List<BottomNavigationTab> = BottomNavigationTab.entries.filter { tab ->
-        tab in bottomNavigationTabs && !(cloudDisabled && tab == BottomNavigationTab.CLOUD)
+        // Local library entry removed per user request; underlying local code kept.
+        tab != BottomNavigationTab.LOCAL &&
+            tab in bottomNavigationTabs && !(cloudDisabled && tab == BottomNavigationTab.CLOUD)
     }.ifEmpty { listOf(BottomNavigationTab.HOME) }
 
     fun bannerStyleConfig(style: LocalBannerStyle): LocalBannerStyleConfig =
