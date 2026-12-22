@@ -190,3 +190,5 @@ Aura-Player/
     <img alt="Star History 图表" src="https://api.star-history.com/chart?repos=ColdP/AuraPlayer&type=date" />
   </picture>
 </a>
+
+> Fork note: adds NetEase song comments and artist-page navigation from the player.
