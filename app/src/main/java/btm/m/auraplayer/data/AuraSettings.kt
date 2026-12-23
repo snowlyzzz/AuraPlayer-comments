@@ -1049,6 +1049,47 @@ class LibraryHistory(context: Context) {
     private val prefs = context.getSharedPreferences("aura.library", Context.MODE_PRIVATE)
     var revision by mutableStateOf(0); private set
     fun favorites(): Set<String> = prefs.getStringSet("favorites", emptySet())!!.toSet()
+    // Full song snapshots so cloud (QQ/NetEase) favorites and aggregate playlists survive restart.
+    internal fun encodeSong(song: Song): JSONObject = JSONObject()
+        .put("id", song.id).put("title", song.title).put("artist", song.artist).put("album", song.album)
+        .put("albumId", song.albumId).put("artistId", song.artistId).put("duration", song.duration)
+        .put("uri", song.uri).put("artwork", song.artwork).put("relativePath", song.relativePath)
+        .put("added", song.added).put("track", song.track).put("cloud", song.cloud)
+        .put("volume", song.volume).put("year", song.year).put("modified", song.modified)
+        .put("composer", song.composer).put("albumArtist", song.albumArtist)
+        .put("provider", song.provider).put("fileName", song.fileName).put("vip", song.vip)
+        .put("albumRemoteId", song.albumRemoteId)
+        .put("artists", JSONArray().also { array -> song.artists.forEach { artist ->
+            array.put(JSONObject().put("id", artist.id).put("name", artist.name)
+                .put("artwork", artist.artwork).put("remoteId", artist.remoteId))
+        } })
+    internal fun decodeSong(o: JSONObject): Song {
+        val artistsArray = o.optJSONArray("artists")
+        val artists = if (artistsArray == null) emptyList() else List(artistsArray.length()) { i ->
+            artistsArray.getJSONObject(i).let { a ->
+                SongArtist(a.optLong("id"), a.optString("name"), a.optString("artwork"), a.optString("remoteId"))
+            }
+        }
+        return Song(
+            o.optLong("id"), o.optString("title"), o.optString("artist"), o.optString("album"),
+            albumId = o.optLong("albumId"), artistId = o.optLong("artistId"), duration = o.optLong("duration"),
+            uri = o.optString("uri"), artwork = o.optString("artwork"), relativePath = o.optString("relativePath"),
+            added = o.optLong("added"), track = o.optInt("track"), cloud = o.optBoolean("cloud"),
+            volume = o.optString("volume", "external_primary"), year = o.optInt("year"), modified = o.optLong("modified"),
+            composer = o.optString("composer"), albumArtist = o.optString("albumArtist"), artists = artists,
+            provider = o.optString("provider"), fileName = o.optString("fileName"), vip = o.optBoolean("vip"),
+            albumRemoteId = o.optString("albumRemoteId"),
+        )
+    }
+    fun favoriteTracks(): List<Song> = runCatching {
+        val array = JSONArray(prefs.getString("favorite_tracks", "[]"))
+        List(array.length()) { decodeSong(array.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+    private fun saveFavoriteTracks(tracks: List<Song>) {
+        val data = JSONArray()
+        tracks.forEach { data.put(encodeSong(it)) }
+        prefs.edit().putString("favorite_tracks", data.toString()).apply()
+    }
     internal fun saveWorkshopSongs(tracks: List<Song>) {
         val editor = prefs.edit()
         tracks.forEach { song ->
@@ -1073,8 +1114,13 @@ class LibraryHistory(context: Context) {
     }
     fun toggle(song: Song) {
         val old = favorites()
-        if (song.key !in old && song.workshopPluginId != null) saveWorkshopSongs(listOf(song))
-        prefs.edit().putStringSet("favorites", if (song.key in old) old - song.key else old + song.key).apply()
+        val adding = song.key !in old
+        if (adding && song.workshopPluginId != null) saveWorkshopSongs(listOf(song))
+        prefs.edit().putStringSet("favorites", if (adding) old + song.key else old - song.key).apply()
+        saveFavoriteTracks(
+            if (adding) (favoriteTracks().filterNot { it.key == song.key } + song)
+            else favoriteTracks().filterNot { it.key == song.key }
+        )
         revision++
     }
     fun favoriteAlbums(): Set<String> = prefs.getStringSet("favorite_albums", emptySet())!!.toSet()
@@ -1095,12 +1141,20 @@ class LibraryHistory(context: Context) {
         val array = JSONArray(prefs.getString("playlists", "[]"))
         List(array.length()) { i -> array.getJSONObject(i).let { o ->
             val ids = o.getJSONArray("songs")
-            LocalPlaylist(o.getString("id"), o.getString("name"), List(ids.length()) { ids.getString(it) })
+            val tracksArray = o.optJSONArray("tracks")
+            val tracks = if (tracksArray == null) emptyList()
+                else List(tracksArray.length()) { decodeSong(tracksArray.getJSONObject(it)) }
+            LocalPlaylist(o.getString("id"), o.getString("name"), List(ids.length()) { ids.getString(it) }, tracks)
         } }
     }.getOrDefault(emptyList())
     fun savePlaylists(playlists: List<LocalPlaylist>) {
         val data = JSONArray()
-        playlists.forEach { data.put(JSONObject().put("id", it.id).put("name", it.name).put("songs", JSONArray(it.songKeys))) }
+        playlists.forEach { playlist ->
+            val tracks = JSONArray()
+            playlist.tracks.forEach { tracks.put(encodeSong(it)) }
+            data.put(JSONObject().put("id", playlist.id).put("name", playlist.name)
+                .put("songs", JSONArray(playlist.songKeys)).put("tracks", tracks))
+        }
         prefs.edit().putString("playlists", data.toString()).apply()
         revision++
     }

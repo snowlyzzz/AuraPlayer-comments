@@ -1167,7 +1167,9 @@ internal fun resolvePlaylistCoverUri(
 ): String {
     if (collection.artwork.isNotBlank()) return collection.artwork
     val localPlaylist = model.history.playlists().find { "playlist:${it.id}" == collection.key }
-    val tracks = if (localPlaylist != null) {
+    val tracks = if (collection.key == "aggregate:favorites") {
+        model.aggregateFavoriteTracks()
+    } else if (localPlaylist != null) {
         model.localPlaylistTracks(localPlaylist)
     } else {
         cloud?.songs ?: collection.songs
@@ -1464,8 +1466,10 @@ internal fun CollectionPage(
     val localPlaylist = remember(collection.key, revision) { model.history.playlists().find { "playlist:${it.id}" == collection.key } }
     val workshopState by model.app.workshop.state.collectAsState()
     val visibleByKey = remember(model.songs) { model.songs.associateBy { it.key } }
-    val rawTracks = remember(localPlaylist, model.songs, cloud?.songs, collection.songs, visibleByKey, workshopState.installed) {
-        if (localPlaylist != null) {
+    val rawTracks = remember(localPlaylist, model.songs, cloud?.songs, collection.songs, visibleByKey, workshopState.installed, revision) {
+        if (collection.key == "aggregate:favorites") {
+            model.aggregateFavoriteTracks()
+        } else if (localPlaylist != null) {
             model.localPlaylistTracks(localPlaylist)
         } else {
             (cloud?.songs ?: collection.songs.filter { it.cloud || it.workshopPluginId != null || it.key in visibleByKey }).distinctBy { it.key }
@@ -2127,6 +2131,25 @@ private fun RankSongRow(
     }
 }
 
+internal fun aggregateSourceSummary(tracks: List<Song>): String {
+    val local = tracks.count { !it.cloud }
+    val netease = tracks.count { it.cloud && it.provider != PROVIDER_QQ }
+    val qq = tracks.count { it.cloud && it.provider == PROVIDER_QQ }
+    return listOfNotNull(
+        if (local > 0) "${tr("local", "本地")} $local" else null,
+        if (netease > 0) "${tr("netease_short", "网易云")} $netease" else null,
+        if (qq > 0) "QQ $qq" else null,
+    ).joinToString(" · ")
+}
+
+internal fun aggregateFavoritesCollection(model: AuraViewModel): MusicCollection {
+    val tracks = model.aggregateFavoriteTracks()
+    return MusicCollection(
+        "aggregate:favorites", tr("local_favorites", "本地软件收藏"), "", tracks,
+        tracks.firstOrNull { it.artwork.isNotBlank() }?.artwork.orEmpty(),
+    )
+}
+
 @Composable
 fun LocalPlaylistsPage(model: AuraViewModel, padding: PaddingValues) {
     val revision = model.history.revision
@@ -2136,8 +2159,24 @@ fun LocalPlaylistsPage(model: AuraViewModel, padding: PaddingValues) {
     var name by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<LocalPlaylist?>(null) }
     var deletion by remember { mutableStateOf<LocalPlaylist?>(null) }
+    var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
     LazyColumn(pageContentModifier(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         run {
+            item("aggregate_favorites") {
+                val favorites = remember(revision, model.songs, workshopState.installed) { aggregateFavoritesCollection(model) }
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                    Row(Modifier.fillMaxWidth().clickable { model.openCollection(favorites) }
+                        .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(favorites.songs.firstOrNull()?.artwork.orEmpty(), Modifier.size(50.dp), cornerRadius = ListArtworkCornerRadius)
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(tr("local_favorites", "本地软件收藏"), fontWeight = FontWeight.SemiBold)
+                            Text("${favorites.songs.size} ${tr("song_count", "首歌曲")} · ${tr("all_source_aggregate", "全音源聚合")}",
+                                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                }
+            }
             items(playlists, key = { it.id }) { playlist ->
                 val tracks = remember(playlist, model.songs, workshopState.installed) { model.localPlaylistTracks(playlist) }
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
@@ -2146,10 +2185,22 @@ fun LocalPlaylistsPage(model: AuraViewModel, padding: PaddingValues) {
                         Artwork(tracks.firstOrNull()?.artwork.orEmpty(), Modifier.size(50.dp), cornerRadius = ListArtworkCornerRadius)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(playlist.name, fontWeight = FontWeight.SemiBold)
-                            Text("${tracks.size} ${tr("song_count", "首歌曲")}", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            Text("${tracks.size} ${tr("song_count", "首歌曲")}" +
+                                aggregateSourceSummary(tracks).let { if (it.isBlank()) "" else " · $it" },
+                                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
+                        val index = playlists.indexOfFirst { it.id == playlist.id }
                         GlassIconDropdownMenu(DropdownEntry(listOf(
                             DropdownItem(tr("add_songs", "添加歌曲"), onClick = { editing = playlist }),
+                            DropdownItem(tr("rename", "重命名"), onClick = { renaming = playlist; renameText = playlist.name }),
+                            DropdownItem(tr("move_up", "上移"), enabled = index > 0, onClick = {
+                                val list = playlists.toMutableList(); val item = list.removeAt(index); list.add(index - 1, item)
+                                model.history.savePlaylists(list)
+                            }),
+                            DropdownItem(tr("move_down", "下移"), enabled = index in 0 until playlists.lastIndex, onClick = {
+                                val list = playlists.toMutableList(); val item = list.removeAt(index); list.add(index + 1, item)
+                                model.history.savePlaylists(list)
+                            }),
                             DropdownItem(tr("delete", "删除"), onClick = { deletion = playlist }),
                         )), LocalToolbarBackdrop.current) { Text("···", fontSize = 24.sp) }
                     }
@@ -2167,8 +2218,10 @@ fun LocalPlaylistsPage(model: AuraViewModel, padding: PaddingValues) {
         title = tr("new_playlist", "新建歌单"),
         onDismissRequest = { creating = false },
         onConfirm = {
-            model.history.savePlaylists(playlists + LocalPlaylist(UUID.randomUUID().toString(), name.trim(), emptyList()))
+            val created = LocalPlaylist(UUID.randomUUID().toString(), name.trim(), emptyList())
+            model.history.savePlaylists(playlists + created)
             creating = false
+            editing = created
         },
         confirmEnabled = name.isNotBlank(),
         confirmLabel = tr("create", "创建"),
@@ -2184,6 +2237,21 @@ fun LocalPlaylistsPage(model: AuraViewModel, padding: PaddingValues) {
         onDismissRequest = { deletion = null },
     ) {
         model.history.savePlaylists(playlists.filterNot { it.id == deletion?.id })
+    }
+    AuraInputSheet(
+        show = renaming != null,
+        title = tr("rename", "重命名"),
+        onDismissRequest = { renaming = null },
+        onConfirm = {
+            model.history.savePlaylists(playlists.map {
+                if (it.id == renaming?.id) it.copy(name = renameText.trim()) else it
+            })
+            renaming = null
+        },
+        confirmEnabled = renameText.isNotBlank(),
+        confirmLabel = tr("save", "保存"),
+    ) {
+        MochiFormField(renameText, { renameText = it }, label = tr("playlist_name", "歌单名称"), singleLine = true)
     }
     editing?.let { PlaylistSongPicker(model, it) { editing = null } }
 }
@@ -2214,14 +2282,21 @@ internal fun CloudPagingFooter(
 private fun PlaylistSongPicker(model: AuraViewModel, playlist: LocalPlaylist, dismiss: () -> Unit) {
     var selected by remember(playlist.id) { mutableStateOf(playlist.songKeys.toSet()) }
     var query by rememberSaveable(playlist.id) { mutableStateOf("") }
-    val songs = model.songs
+    val revision = model.history.revision
+    // Candidates: favorites + local library + cloud songs already loaded in-app + current tracks.
+    val songs = remember(playlist.id, revision, model.songs, model.cloudRecentSongs, model.qqDailySongs) {
+        (model.aggregatePickerCandidates() + playlist.tracks).distinctBy { it.key }
+    }
     val filtered = remember(songs, query) { filterPlaylistSongs(songs, query) }
     val save = {
+        val byKey = songs.associateBy { it.key }
         model.history.savePlaylists(model.history.playlists().map {
             if (it.id == playlist.id) {
                 val retained = it.songKeys.filter { key -> key in selected }
                 val added = selected - retained.toSet()
-                it.copy(songKeys = retained + added)
+                val keys = retained + added
+                val snapshots = (it.tracks.associateBy { song -> song.key } + byKey)
+                it.copy(songKeys = keys, tracks = keys.mapNotNull { key -> snapshots[key] })
             } else it
         })
         dismiss()
@@ -2265,7 +2340,14 @@ private fun PlaylistSongPicker(model: AuraViewModel, playlist: LocalPlaylist, di
                 AuraSheetListCard(animateHeight = false) {
                     MochiSheetListRow(
                         title = song.title.ifBlank { tr("unknown_title", "未命名歌曲") },
-                        subtitle = song.artist.takeIf(String::isNotBlank),
+                        subtitle = listOfNotNull(
+                            song.artist.takeIf(String::isNotBlank),
+                            when {
+                                !song.cloud -> tr("local", "本地")
+                                song.provider == PROVIDER_QQ -> "QQ"
+                                else -> tr("netease_short", "网易云")
+                            },
+                        ).joinToString(" · "),
                         checked = checked,
                         leading = { Artwork(song.artwork, Modifier.size(36.dp), cornerRadius = ListArtworkCornerRadius) },
                         leadingSize = 36.dp,

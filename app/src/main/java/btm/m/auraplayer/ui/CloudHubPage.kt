@@ -73,6 +73,7 @@ internal fun CloudHubPage(
     openQqCharts: () -> Unit,
     openLyricBookmarks: () -> Unit,
     openWorkshopSource: (String) -> Unit,
+    openAggregate: () -> Unit = {},
 ) {
     val user = model.account
     val settings = model.settings.value
@@ -182,6 +183,57 @@ internal fun CloudHubPage(
         ),
     ) {
         LazyColumn(pageContentModifier(), contentPadding = verticalPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item("aggregate_playlists") {
+                val revision = model.history.revision
+                val playlists = remember(revision) { model.history.playlists() }
+                val favorites = remember(revision, model.songs) { aggregateFavoritesCollection(model) }
+                val playlistTracks = remember(revision, model.songs) {
+                    playlists.associate { it.id to model.localPlaylistTracks(it) }
+                }
+                Box(Modifier.padding(horizontal = pageMargin)) {
+                    Group(tr("local_aggregate_playlists", "本地聚合歌单")) {
+                        ArrowPreference(
+                            title = tr("local_favorites", "本地软件收藏"),
+                            summary = "${favorites.songs.size} ${tr("song_count", "首歌曲")} · ${tr("all_source_aggregate", "全音源聚合")}",
+                            onClick = { model.openCollection(favorites) },
+                            startAction = {
+                                Artwork(
+                                    favorites.songs.firstOrNull()?.artwork.orEmpty(),
+                                    Modifier.padding(end = 12.dp).size(48.dp),
+                                    cornerRadius = ListArtworkCornerRadius,
+                                )
+                            },
+                        )
+                        playlists.forEach { playlist ->
+                            val tracks = playlistTracks[playlist.id].orEmpty()
+                            ArrowPreference(
+                                title = playlist.name,
+                                summary = "${tracks.size} ${tr("song_count", "首歌曲")}" +
+                                    aggregateSourceSummary(tracks).let { if (it.isBlank()) "" else " · $it" },
+                                onClick = {
+                                    model.openCollection(
+                                        btm.m.auraplayer.data.MusicCollection(
+                                            "playlist:${playlist.id}", playlist.name, "", tracks,
+                                            tracks.firstOrNull { it.artwork.isNotBlank() }?.artwork.orEmpty(),
+                                        )
+                                    )
+                                },
+                                startAction = {
+                                    Artwork(
+                                        tracks.firstOrNull()?.artwork.orEmpty(),
+                                        Modifier.padding(end = 12.dp).size(48.dp),
+                                        cornerRadius = ListArtworkCornerRadius,
+                                    )
+                                },
+                            )
+                        }
+                        ArrowPreference(
+                            title = tr("manage_new_aggregate_playlists", "管理 / 新建本地聚合歌单"),
+                            onClick = openAggregate,
+                        )
+                    }
+                }
+            }
             if (source == "all" || source.startsWith("workshop:")) {
                 items(enabledWorkshopSources, key = { "workshop:${it.manifest.id}" }) { plugin ->
                     Box(Modifier.padding(horizontal = pageMargin)) {
