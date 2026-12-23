@@ -68,7 +68,7 @@ internal fun CloudHubPage(model: AuraViewModel, padding: PaddingValues, login: (
             Group(tr("local_aggregate_playlists", "本地聚合歌单")) {
                 val favorites = favoriteTracks(model)
                 ArrowPreference(title = tr("local_favorites", "本地软件收藏"),
-                    summary = "${favorites.size} ${tr("song_count", "首歌曲")}" + aggregateSourceSummary(favorites).let { if (it.isBlank()) "" else " · $it" },
+                    summary = "${favorites.size} ${tr("song_count", "首歌曲")} · ${tr("all_source_aggregate", "全音源聚合")}",
                     onClick = { model.openCollection(btm.m.auraplayer.data.MusicCollection("aggregate:favorites", tr("local_favorites", "本地软件收藏"), "", favorites)) },
                     startAction = { Artwork(favorites.firstOrNull()?.artwork.orEmpty(), Modifier.padding(end = 12.dp).size(48.dp), cornerRadius = ListArtworkCornerRadius) })
                 playlists.forEach { playlist ->
@@ -78,7 +78,7 @@ internal fun CloudHubPage(model: AuraViewModel, padding: PaddingValues, login: (
                         onClick = { model.openCollection(btm.m.auraplayer.data.MusicCollection("playlist:${playlist.id}", playlist.name, "", tracks)) },
                         startAction = { Artwork(tracks.firstOrNull()?.artwork.orEmpty(), Modifier.padding(end = 12.dp).size(48.dp), cornerRadius = ListArtworkCornerRadius) })
                 }
-                ArrowPreference(title = tr("manage_aggregate_playlists", "管理聚合歌单"), summary = tr("rename_sort_remove", "重命名 · 排序 · 移除"), onClick = openAggregate)
+                ArrowPreference(title = tr("manage_new_aggregate_playlists", "管理 / 新建本地聚合歌单"), onClick = openAggregate)
             }
         }
         if (showNetease) {

@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application android:name=".AuraApplication" android:allowBackup="false"
-        android:label="Aura Player" android:icon="@mipmap/ic_launcher"
+        android:label="Aura 云端聚合测试" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true" android:theme="@style/Theme.Aura"
         android:enableOnBackInvokedCallback="true" android:usesCleartextTraffic="true">
