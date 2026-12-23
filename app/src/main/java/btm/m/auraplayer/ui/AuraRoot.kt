@@ -815,6 +815,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                     openQqCharts = { open("qq_charts") },
                                     openLyricBookmarks = { open("lyric_bookmarks") },
                                     openWorkshopSource = { open("workshop_source:$it") },
+                                    openAggregate = { open("localPlaylists") },
                                 )
                                 2 -> SongsPage(
                                     model = model,
@@ -1239,7 +1240,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "software_update" -> tr("software_update", "软件更新")
         "update_log" -> tr("update_log", "更新日志")
         "donate" -> tr("donate", "捐赠")
-        "localPlaylists" -> tr("playback_lists", "播放列表")
+        "localPlaylists" -> tr("local_aggregate_playlists", "本地聚合歌单")
         "lyric_bookmarks" -> tr("lyric_bookmarks", "歌词收藏夹")
         "albums" -> tr("albums", "专辑")
         "artists" -> tr("artists", "艺术家")
@@ -1335,8 +1336,10 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         effectiveCollection?.songs,
         playlistVisibleByKey,
         workshopState.installed,
+        playlistRevision,
     ) {
         if (!playlistPage || effectiveCollection == null) emptyList()
+        else if (effectiveCollection.key == "aggregate:favorites") model.aggregateFavoriteTracks()
         else if (localPlaylist != null) model.localPlaylistTracks(localPlaylist)
         else (playlistCloud?.songs ?: effectiveCollection.songs.filter {
             it.cloud || it.workshopPluginId != null || it.key in playlistVisibleByKey

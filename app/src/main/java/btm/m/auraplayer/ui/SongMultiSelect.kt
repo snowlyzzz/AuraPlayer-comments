@@ -429,10 +429,8 @@ internal fun BatchPlaylistPickerSheet(
     var createOpen by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
 
-    val localSongs = remember(songs) { songs.filter { !it.cloud } }
     val cloudSongs = remember(songs) { songs.filter { it.cloud } }
     val neteaseCloudSongs = remember(cloudSongs) { cloudSongs.filter { it.netease && it.id > 0L } }
-    val isCloudMode = cloudSongs.isNotEmpty() && localSongs.isEmpty()
     val ownedCloudPlaylists = model.cloudPlaylists.filter { it.creatorId == model.account?.userId && it.specialType != 5 }
 
     val expressive = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
@@ -443,7 +441,7 @@ internal fun BatchPlaylistPickerSheet(
         initiallyExpanded = true,
         contentPadding = PaddingValues(top = 20.dp, bottom = 12.dp),
         spaceShortContent = true,
-        title = if (isCloudMode) tr("add_to_cloud_playlist", "收藏到云端歌单") else tr("add_to_local_playlist", "添加到本地歌单"),
+        title = tr("add_to_playlist", "收藏到歌单"),
         onDismissRequest = { if (!busy) dismiss() },
         onDismissFinished = onDismissFinished,
         dismissEnabled = !busy && !createOpen,
@@ -454,7 +452,54 @@ internal fun BatchPlaylistPickerSheet(
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
         ) {
-            if (isCloudMode) {
+            // Local aggregate playlists accept every selected song (local + NetEase + QQ).
+            val localPlaylists = remember(revision) { model.history.playlists() }
+            SheetActionCard(expressive) {
+                localPlaylists.forEach { playlist ->
+                    val tracks = model.localPlaylistTracks(playlist)
+                    MochiSheetListRow(
+                        title = playlist.name,
+                        subtitle = "${tr("local_aggregate_playlist", "本地聚合歌单")} · ${tracks.size} ${tr("song_count", "首歌曲")}",
+                        leading = {
+                            Artwork(
+                                tracks.firstOrNull()?.artwork.orEmpty(),
+                                Modifier.size(36.dp),
+                                cornerRadius = ListArtworkCornerRadius,
+                            )
+                        },
+                        leadingSize = 36.dp,
+                        chevron = true,
+                        onClick = {
+                            model.addSongsToLocalPlaylist(playlist.id, songs)
+                            Toast.makeText(
+                                context,
+                                tr("added_to_playlist_count", "已添加到歌单（%d 首）").format(songs.size),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            onCompleted()
+                            dismiss()
+                        },
+                    )
+                }
+                MochiSheetListRow(
+                    title = tr("new_aggregate_playlist", "新建本地聚合歌单"),
+                    leading = {
+                        Image(
+                            MiuixIcons.Symbol.Add.toImageVector(),
+                            null,
+                            Modifier.size(22.dp),
+                            colorFilter = ColorFilter.tint(foreground),
+                        )
+                    },
+                    leadingStyle = ui.feice.mochi.list.MochiListLeadingStyle.Symbol,
+                    chevron = true,
+                    onClick = {
+                        newPlaylistName = ""
+                        createOpen = true
+                    },
+                )
+            }
+            if (neteaseCloudSongs.isNotEmpty()) {
                 when {
                     model.account == null -> {
                         Text(
@@ -463,15 +508,8 @@ internal fun BatchPlaylistPickerSheet(
                             color = foreground,
                         )
                     }
-                    neteaseCloudSongs.isEmpty() -> {
-                        Text(
-                            tr("cloud_playlist_add_unsupported", "当前仅支持将网易云音乐收藏到云端歌单"),
-                            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            color = foreground.copy(alpha = .68f),
-                        )
-                    }
-                    else -> {
-                        if (ownedCloudPlaylists.isNotEmpty()) SheetActionCard(expressive) {
+                    ownedCloudPlaylists.isNotEmpty() -> {
+                        SheetActionCard(expressive) {
                             ownedCloudPlaylists.forEach { playlist ->
                                 MochiSheetListRow(
                                     title = playlist.name,
@@ -509,61 +547,7 @@ internal fun BatchPlaylistPickerSheet(
                         if (model.cloudPlaylistsHasMore || model.cloudPlaylistsLoading || model.cloudPlaylistsFailed) {
                             CloudPagingFooter(model.cloudPlaylistsLoading, model.cloudPlaylistsFailed, model::loadMoreCloudPlaylists)
                         }
-                        if (ownedCloudPlaylists.isEmpty() && !model.cloudPlaylistsLoading) {
-                            Text(
-                                tr("no_playlists", "暂无可用歌单"),
-                                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                color = foreground.copy(alpha = .68f),
-                            )
-                        }
                     }
-                }
-            } else {
-                val localPlaylists = remember(revision) { model.history.playlists() }
-                SheetActionCard(expressive) {
-                    localPlaylists.forEach { playlist ->
-                        val tracks = model.songs.filter { it.key in playlist.songKeys }
-                        MochiSheetListRow(
-                            title = playlist.name,
-                            subtitle = "${tracks.size} ${tr("song_count", "首歌曲")}",
-                            leading = {
-                                Artwork(
-                                    tracks.firstOrNull()?.artwork.orEmpty(),
-                                    Modifier.size(36.dp),
-                                    cornerRadius = ListArtworkCornerRadius,
-                                )
-                            },
-                            leadingSize = 36.dp,
-                            chevron = true,
-                            onClick = {
-                                model.addSongsToLocalPlaylist(playlist.id, localSongs)
-                                Toast.makeText(
-                                    context,
-                                    tr("added_to_playlist_count", "已添加到歌单（%d 首）").format(localSongs.size),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                                onCompleted()
-                                dismiss()
-                            },
-                        )
-                    }
-                    MochiSheetListRow(
-                        title = tr("new_playlist", "新建歌单"),
-                        leading = {
-                            Image(
-                                MiuixIcons.Symbol.Add.toImageVector(),
-                                null,
-                                Modifier.size(22.dp),
-                                colorFilter = ColorFilter.tint(foreground),
-                            )
-                        },
-                        leadingStyle = ui.feice.mochi.list.MochiListLeadingStyle.Symbol,
-                        chevron = true,
-                        onClick = {
-                            newPlaylistName = ""
-                            createOpen = true
-                        },
-                    )
                 }
             }
             if (busy) Text(tr("saving", "正在保存…"), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = foreground)
@@ -577,11 +561,11 @@ internal fun BatchPlaylistPickerSheet(
         onNameChange = { newPlaylistName = it },
         onDismissRequest = { createOpen = false },
     ) {
-        model.createLocalPlaylistWithSongs(newPlaylistName, localSongs)
+        model.createLocalPlaylistWithSongs(newPlaylistName, songs)
         createOpen = false
         Toast.makeText(
             context,
-            tr("added_to_playlist_count", "已添加到歌单（%d 首）").format(localSongs.size),
+            tr("added_to_playlist_count", "已添加到歌单（%d 首）").format(songs.size),
             Toast.LENGTH_SHORT,
         ).show()
         onCompleted()

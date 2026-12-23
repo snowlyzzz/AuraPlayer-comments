@@ -2242,21 +2242,53 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Aggregate playlists hold local + NetEase + QQ songs; cloud songs are kept as metadata snapshots.
     fun addSongsToLocalPlaylist(playlistId: String, tracks: List<Song>) {
-        val keys = tracks.filter { !it.cloud }.map { it.key }.distinct()
-        if (keys.isEmpty()) return
-        history.saveWorkshopSongs(tracks)
+        val incoming = tracks.distinctBy { it.key }
+        if (incoming.isEmpty()) return
+        history.saveWorkshopSongs(incoming)
         history.savePlaylists(history.playlists().map { playlist ->
-            if (playlist.id == playlistId) playlist.copy(songKeys = (playlist.songKeys + keys).distinct()) else playlist
+            if (playlist.id == playlistId) {
+                val mergedTracks = (playlist.tracks.associateBy { it.key } + incoming.associateBy { it.key }).values.toList()
+                playlist.copy(
+                    songKeys = (playlist.songKeys + incoming.map { it.key }).distinct(),
+                    tracks = mergedTracks,
+                )
+            } else playlist
         })
     }
 
     fun createLocalPlaylistWithSongs(name: String, tracks: List<Song>) {
         val trimmed = name.trim()
-        val keys = tracks.filter { !it.cloud }.map { it.key }.distinct()
         if (trimmed.isEmpty()) return
-        history.saveWorkshopSongs(tracks)
-        history.savePlaylists(history.playlists() + LocalPlaylist(java.util.UUID.randomUUID().toString(), trimmed, keys))
+        val incoming = tracks.distinctBy { it.key }
+        history.saveWorkshopSongs(incoming)
+        history.savePlaylists(history.playlists() + LocalPlaylist(
+            java.util.UUID.randomUUID().toString(), trimmed, incoming.map { it.key }, incoming,
+        ))
+    }
+
+    /** Local-software favorites: local + QQ (history) favorites with persisted snapshots. */
+    fun aggregateFavoriteTracks(): List<Song> {
+        val favoriteKeys = history.favorites()
+        if (favoriteKeys.isEmpty()) return emptyList()
+        val stored = history.favoriteTracks().filter { it.key in favoriteKeys }
+        val known = (songs + history.playlists().flatMap { it.tracks } + savedWorkshopSongs(favoriteKeys))
+            .associateBy { it.key }
+        val resolved = stored.map { known[it.key]?.takeIf { song -> !song.cloud } ?: it }
+        val missing = favoriteKeys.filter { key -> resolved.none { it.key == key } }
+            .mapNotNull { known[it] }
+        return (resolved + missing).distinctBy { it.key }
+    }
+
+    /** Songs already known in-app that can be offered when adding to an aggregate playlist. */
+    fun aggregatePickerCandidates(): List<Song> {
+        val playlists = history.playlists()
+        return (aggregateFavoriteTracks() + songs +
+            cloudRecentSongs + cloudDailySongs + cloudRankPreviewSongs + cloudPurchasedSongs +
+            qqDailySongs + qqNewSongs + qqPurchasedSongs +
+            cloudContents.values.flatMap { it.songs } +
+            playlists.flatMap { it.tracks }).distinctBy { it.key }
     }
 
     internal fun savedWorkshopSongs(keys: Iterable<String>): List<Song> {
@@ -2269,14 +2301,23 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun localPlaylistTracks(playlist: LocalPlaylist): List<Song> {
         val songsByKey = songs.associateBy { it.key }
-        val saved = savedWorkshopSongs(playlist.songKeys.filterNot(songsByKey::containsKey)).associateBy { it.key }
-        return playlist.songKeys.mapNotNull { songsByKey[it] ?: saved[it] }.distinctBy { it.key }
+        val snapshots = playlist.tracks.associateBy { it.key }
+        val saved = savedWorkshopSongs(
+            playlist.songKeys.filter { it !in songsByKey && it !in snapshots }
+        ).associateBy { it.key }
+        return playlist.songKeys.mapNotNull { key ->
+            // Prefer the live local copy; cloud songs come from the stored snapshot.
+            songsByKey[key] ?: snapshots[key] ?: saved[key]
+        }.distinctBy { it.key }
     }
 
     fun removeSongsFromLocalPlaylist(playlistId: String, songKeys: Set<String>) {
         if (songKeys.isEmpty()) return
         history.savePlaylists(history.playlists().map { playlist ->
-            if (playlist.id == playlistId) playlist.copy(songKeys = playlist.songKeys.filterNot { it in songKeys }) else playlist
+            if (playlist.id == playlistId) playlist.copy(
+                songKeys = playlist.songKeys.filterNot { it in songKeys },
+                tracks = playlist.tracks.filterNot { it.key in songKeys },
+            ) else playlist
         })
     }
 

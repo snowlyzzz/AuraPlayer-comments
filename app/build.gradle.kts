@@ -41,7 +41,7 @@ android {
         }
     }
     defaultConfig {
-        applicationId = "btm.m.auraplayer"
+        applicationId = "btm.m.auraplayer.agg"
         minSdk = 33
         targetSdk = 37
         versionCode = 1020039

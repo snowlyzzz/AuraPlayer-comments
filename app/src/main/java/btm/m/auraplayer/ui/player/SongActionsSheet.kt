@@ -206,7 +206,30 @@ private fun SongPlaylistPicker(model: AuraViewModel, song: Song, show: Boolean,
     ) {
         val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
         val rowMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-        if (song.cloud) {
+        // Local aggregate playlists accept local + NetEase + QQ songs.
+        val playlists = remember(revision) { model.history.playlists() }
+        SheetActionCard() {
+            for (playlist in playlists) {
+                val tracks = model.localPlaylistTracks(playlist)
+                MochiSheetListRow(
+                    title = playlist.name,
+                    subtitle = "${tr("local_aggregate_playlist", "本地聚合歌单")} · ${tracks.size} ${tr("song_count", "首歌曲")}",
+                    leading = { Artwork(tracks.firstOrNull()?.artwork.orEmpty(), Modifier.size(36.dp), cornerRadius = ListArtworkCornerRadius) },
+                    leadingSize = 36.dp,
+                    chevron = true,
+                    onClick = {
+                        model.addSongsToLocalPlaylist(playlist.id, listOf(song))
+                        dismiss()
+                    },
+                )
+            }
+            MochiSheetListRow(
+                title = tr("new_aggregate_playlist", "新建本地聚合歌单"),
+                chevron = true,
+                onClick = { createOpen = true },
+            )
+        }
+        if (song.netease) {
             if (model.account == null) Text(tr("login_required", "请先登录网易云音乐"), Modifier.padding(rowMargin), color = secondary)
             if (cloud.isNotEmpty()) SheetActionCard() {
                 for (playlist in cloud) {
@@ -231,29 +254,6 @@ private fun SongPlaylistPicker(model: AuraViewModel, song: Song, show: Boolean,
             }
             if (model.cloudPlaylistsHasMore || model.cloudPlaylistsLoading || model.cloudPlaylistsFailed) {
                 CloudPagingFooter(model.cloudPlaylistsLoading, model.cloudPlaylistsFailed, model::loadMoreCloudPlaylists)
-            }
-            if (model.account != null && cloud.isEmpty() && !model.cloudPlaylistsLoading) {
-                Text(tr("no_playlists", "暂无可用歌单"), Modifier.padding(rowMargin), color = secondary)
-            }
-        } else {
-            val playlists = remember(revision) { model.history.playlists() }
-            SheetActionCard() {
-                for (playlist in playlists) {
-                    MochiSheetListRow(
-                        title = playlist.name,
-                        subtitle = tr("local_playlist", "本地歌单"),
-                        chevron = true,
-                        onClick = {
-                            model.addSongsToLocalPlaylist(playlist.id, listOf(song))
-                            dismiss()
-                        },
-                    )
-                }
-                MochiSheetListRow(
-                    title = tr("new_playlist", "新建歌单"),
-                    chevron = true,
-                    onClick = { createOpen = true },
-                )
             }
         }
         if (busy) Text(tr("saving", "正在保存…"), Modifier.padding(rowMargin), color = secondary)
